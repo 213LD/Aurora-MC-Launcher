@@ -85,7 +85,7 @@ Aurora MC Launcher 由 213LD 一个人维护。启动器碰的是玩家的账户
 - 在 Windows 上运行 `npm ci`、`node node_modules/electron/install.js`（下载 Electron 本体），再运行 `npm test`，全部通过再提 PR。有两种电脑上干净的 main 也会失败，CI 跑之前也改了这两处：
   - `%TEMP%` 是 8.3 短名字（`echo %TEMP%` 里有 `~1`）：Java、快捷方式和隔离层的几项会失败（GitHub 的机器上是 7 项）。把 TEMP 和 TMP 设成长名字的路径再跑。
   - 系统代码页不是 936（英文、欧洲语言的 Windows）：`[8-4] 系统编码和 UTF-8 混着` 失败，这一项以 CI 为准。
-- CI 在 GitHub 的 Windows 机器上跑同一个 `npm test`，再加上面的 PR 检查。按 GitHub 的默认设置，第一次提 PR 的人要等维护者批准 CI 才跑，所以先在自己的 fork 上跑：fork 打开 Actions 以后，每次推送都会跑。推送时 PR 检查和 fork 自己的 main 比，所以改动要在单独的分支上，并且先把 fork 的 main 同步到最新（GitHub 上的 Sync fork）。
+- CI 在 GitHub 的 Windows 机器上跑同一个 `npm test`，再加上面的 PR 检查。按 GitHub 的默认设置，还没有提交或 PR 被合并进这个仓库的人，CI 每次都要等维护者批准才跑（改动被放进发版提交、PR 被关闭的，也还算这一类），所以先在自己的 fork 上跑：fork 打开 Actions 以后，每次推送都会跑。推送时 PR 检查和 fork 自己的 main 比，所以改动要在单独的分支上，并且先把 fork 的 main 同步到最新（GitHub 上的 Sync fork）。
 - `npm test` 不启动游戏、不联网。改到启动游戏、安装、登录、下载、整合包的，要在真实的 Windows 上实际操作一遍，PR 里写 Windows 版本、做了什么、看到了什么。需要真游戏和联网的回归测试见 `scripts/regress/run.js` 开头的说明（`--game`、`--flow`、`--real`）。
 - 没跑的、跑不了的，在 PR 里写出来。
 - PR 描述只写代码真的做到的事。
