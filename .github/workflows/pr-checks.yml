@@ -1,0 +1,64 @@
+# PR 检查：CONTRIBUTING.md 里查得出来的规则。外来的 PR 跑的是别人的代码：只用 pull_request（不用 pull_request_target），
+# 令牌只读，不用任何 secret，用到的 action 都钉在提交号上。
+name: PR 检查
+
+on:
+  pull_request:
+  push: # 在贡献者自己的 fork 上也跑，提 PR 之前就能看到结果；打 tag 不跑（发版的 tag 和 main 是同一个提交）
+    branches: ['**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    name: 要先商量的改动
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: 检查脚本自检
+        run: node scripts/pr-policy.js --self-test
+      # PR 检出的是合并后的提交，第一个父提交就是目标分支；推送时从和 main 分叉的地方算
+      - name: 要先商量的改动（scripts/pr-policy.js）
+        run: node scripts/pr-policy.js ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'origin/main' }}
+      - name: ACKNOWLEDGEMENTS.md 和 credits.js 一致
+        run: |
+          node scripts/build-credits.js --public --out "$RUNNER_TEMP"
+          diff -u ACKNOWLEDGEMENTS.md "$RUNNER_TEMP/ACKNOWLEDGEMENTS.md" || { echo "::error file=ACKNOWLEDGEMENTS.md::改了 src/renderer/js/credits.js 以后要运行 node scripts/build-credits.js --public"; exit 1; }
+
+  test:
+    name: npm test（Windows）
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # 测试要用老版本的 tag（editions.js 的 oldTags）
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # 不运行依赖的安装脚本；Electron 本体单独下载
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      # GitHub 的 Windows 机器有两处和玩家的电脑不一样，不改的话干净的 main 上也有 8 项失败：
+      # 1. 临时目录是 8.3 短名字（C:\Users\RUNNER~1\…），和长名字比路径对不上。换成长名字
+      # 2. 系统代码页是 1252。玩家大多用中文 Windows（936），procenc.js 按注册表里的 ACP 解码 JVM 的报错。只改注册表，这台机器用完就扔
+      - name: 临时目录用长名字，系统代码页按中文 Windows
+        run: |
+          $t = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
+          "TEMP=$t" >> $env:GITHUB_ENV
+          "TMP=$t" >> $env:GITHUB_ENV
+          reg add HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage /v ACP /t REG_SZ /d 936 /f
+      - run: npm test
