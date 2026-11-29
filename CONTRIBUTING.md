@@ -25,7 +25,7 @@ Aurora MC Launcher 由 213LD 一个人维护。启动器碰的是玩家的账户
 
 - 新的联网地址：任何新的主机，包括镜像、API 和下载源。启动器只在玩家用到某个功能时才访问对应的服务，没有自己的服务器。只是给玩家点开的链接，检查也会列出来，在 PR 里说明是哪一种。
 - 统计、遥测、崩溃上报、检查更新、自动更新：免责声明写明了启动器没有这些。
-- 依赖和打包设置：`package.json` 的任何依赖、`package-lock.json` 里任何包的变化，也包括把别人的库复制进仓库。现在只有 electron 和 electron-builder 两个开发依赖，没有运行时依赖。`package.json` 的 `build`（exe 里装什么、打包时运行什么）和 `auroraEdition`（数据放在哪个文件夹）也算。
+- 依赖和打包设置：`package.json` 的任何依赖、`package-lock.json` 里任何包的变化，也包括把别人的库复制进仓库。现在只有 electron 和 electron-builder 两个开发依赖，没有运行时依赖。除了 version 和 scripts，`package.json` 里任何一项改了都算，例如 `build`（exe 里装什么、打包时运行什么）和 `auroraEdition`（数据放在哪个文件夹）。
 - 沿用别的项目的代码或数据，包括其他启动器的：README 写明了没有复制 HMCL、PCL2 等启动器的代码和数据。维护者同意以后，许可证要和 GPL-3.0-or-later 兼容，并在 `src/renderer/js/credits.js` 记成「沿用代码」。
 - 二进制文件：exe、dll、jar、原生模块、压缩包、压缩过的代码（`*.min.js`）等等，图片不算。
 - 免责声明（`src/main/disclaimer.js`）：里面写着与 Mojang、微软无关，不收集数据，没有后台服务器，不检测更新。
