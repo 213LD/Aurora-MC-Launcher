@@ -97,6 +97,85 @@ app.whenReady().then(async () => {
     ['Pixel format not accelerated', true],
     ['[Render thread/INFO]: Backend library: LWJGL version 3.3.1 build 7', false],
   ]);
+  // 崩溃原因规则的样本都是公开 issue 里的原文，来源写在每条上面（GitHub 的 仓库#编号）。期望值是命中的「全部」规则，
+  // 所以每条新规则也在别的规则的样本和正常日志上试过：不该命中的地方不命中
+  const crashHits = (text) => core('launcher').CRASH_RULES.filter(([re]) => re.test(text)).map(([, m]) => m.split('：')[0]);
+  table('崩溃原因', 'JVM 崩溃、磁盘满、加载器版本、ID 上限、文件被占用：真实日志认得出，别的日志不误报', crashHits, [
+    // AMD：IrisShaders/Iris#2370
+    [['# Problematic frame:',
+      '# C  [atio6axx.dll+0x346fb0]'].join('\n'), ['显卡驱动崩溃']],
+    // NVIDIA：CaffeineMC/sodium#1651
+    [['# Problematic frame:',
+      '# C  [nvoglv64.dll+0x1855fc0]'].join('\n'), ['显卡驱动崩溃']],
+    // Intel：BlueStaggo/Beta1.8.X#5
+    [['# Problematic frame:',
+      '# C  [ig9icd64.dll+0x14e053]'].join('\n'), ['显卡驱动崩溃']],
+    // Intel 的另一个文件名：adoptium/adoptium-support#1167
+    [['# Problematic frame:',
+      '# C  [ig75icd64.dll+0x1a1db6]'].join('\n'), ['显卡驱动崩溃']],
+    // 中文 Windows 上启动器收到的整段输出：前面那行 latest.log 被占用不是原因，后面崩在 AMD 驱动里。Meloong-Git/PCL#4515
+    [['2024-08-10 16:54:59,637 main ERROR Unable to delete file C:\\Users\\atar\\Desktop\\PCL\\.minecraft\\logs\\latest.log: java.nio.file.FileSystemException C:\\Users\\atar\\Desktop\\PCL\\.minecraft\\logs\\latest.log: 另一个程序正在使用此文件，进程无法访问。',
+      '# A fatal error has been detected by the Java Runtime Environment:',
+      '#',
+      '#  EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x00007ff8cd763365, pid=13088, tid=0x0000000000002e04',
+      '#',
+      '# JRE version: Java(TM) SE Runtime Environment (8.0_421) (build 1.8.0_421-b09)',
+      '# Java VM: Java HotSpot(TM) 64-Bit Server VM (25.421-b09 mixed mode windows-amd64 compressed oops)',
+      '# Problematic frame:',
+      '# C  [atio6axx.dll+0x2153365]'].join('\n'), ['显卡驱动崩溃']],
+    // 出错的不是显卡驱动：CaffeineMC/sodium#1894
+    [['# Problematic frame:',
+      '# C  [jemalloc.dll+0x1c706]'].join('\n'), ['Java 虚拟机崩溃']],
+    // 正常的日志里也会出现驱动文件名（Sodium 启动时列出显卡）：KiltMC/Kilt-Archive#116
+    ['[21:15:10] [main/INFO] (Sodium-GraphicsAdapterProbe) Found graphics adapter: AdapterInfo{vendor=INTEL, description=\'Intel(R) UHD Graphics 620\', adapterType=0x0000032B, openglIcdFilePath=\'C:\\Windows\\System32\\DriverStore\\FileRepository\\iigd_dch.inf_amd64_8b084a4c4c96a30f\\ig9icd64.dll\', openglIcdVersion=31.0.101.2121}', []],
+    // 磁盘满了，表面上是本地库加载失败：MultiMC/Launcher#3590
+    ['Caused by: java.lang.UnsatisfiedLinkError: Could not load library. Reasons: [no jansi in java.library.path, There is not enough space on the disk]', ['磁盘空间不足', '本地库加载失败']],
+    // 中文 Windows 上 JVM 的原话（来自 IDE 插件的报错，不是 Minecraft 日志）：YiiGuxing/TranslationPlugin#5880
+    ['java.io.IOException: 磁盘空间不足。', ['磁盘空间不足']],
+    // Forge：Gu-ZT/Curtain#140
+    ['[08:53:18] [main/ERROR] [ne.mi.fm.lo.LanguageLoadingProvider/LOADING]: Missing language javafml version [47,) wanted by curtain-mc1.19.2-1.3.2.jar, found 43', ['Mod 需要的加载器版本不对']],
+    // NeoForge：OneLemonyBoi/MiniUtilities#158
+    ['[09:37:35] [main/ERROR]: Missing language javafml version [47,) wanted by miniutilities-4.1.0.jar, found 2.0', ['Mod 需要的加载器版本不对']],
+    // Kotlin for Forge：Skilles/MobMincer#5
+    ['[15Jan2024 14:54:56.085] [main/ERROR] [net.minecraftforge.fml.loading.LanguageLoadingProvider/LOADING]: Missing language kotlinforforge version [4.7,) wanted by mobmincer-1.0.2-1.20.2.jar, found 4.3.0', ['Mod 需要的加载器版本不对']],
+    // FTBTeam/FTB-ProjectEX#116
+    ['java.lang.RuntimeException: Invalid id 4096 - maximum id range exceeded.', ['Mod 加的内容超过了 ID 上限']],
+    // rwtema/Extra-Utilities-2-Source#439
+    ['Caused by: java.lang.RuntimeException: Invalid id 256 - maximum id range exceeded.', ['Mod 加的内容超过了 ID 上限']],
+    // 崩溃报告开头（中间的 at … 堆栈行省略）：FTBTeam/FTB-Modpack-Issues#4870
+    [['--- Minecraft Crash Report ----',
+      '// I let you down. Sorry :(',
+      '',
+      'Time: 3/5/24, 1:54 PM',
+      'Description: Exception in server tick loop',
+      '',
+      'com.electronwill.nightconfig.core.io.WritingException: An I/O error occured',
+      'Caused by: java.nio.file.FileSystemException: C:\\Users\\gpuli\\AppData\\Local\\.ftba\\instances\\06fadcd9-837a-44ed-ae6d-309fba6b98f0\\saves\\New World\\serverconfig\\computercraft-server.toml: The process cannot access the file because it is being used by another process',
+      '',
+      'A detailed walkthrough of the error, its code path and all known details is as follows:'].join('\n'), ['文件被占用']],
+    // 崩溃的是区块生成；latest.log 被占用那行在崩溃报告外面，不是原因（中间的 at … 省略）：wonderfulaichen/Epic-Terrain#19
+    [['2026-07-17T02:15:51.302592400Z main ERROR Unable to delete file D:\\0.mc\\.minecraft\\versions\\1.21.11\\logs\\latest.log: java.nio.file.FileSystemException D:\\0.mc\\.minecraft\\versions\\1.21.11\\logs\\latest.log: 另一个程序正在使用此文件，进程无法访问。',
+      '---- Minecraft Crash Report ----',
+      '// Who set us up the TNT?',
+      '',
+      'Time: 2026-07-17 10:16:43',
+      'Description: Exception generating new chunk',
+      '',
+      'java.lang.IllegalStateException: Requested chunk unavailable during world generation',
+      'A detailed walkthrough of the error, its code path and all known details is as follows:'].join('\n'), []],
+    // 正常进到主菜单的日志：CaffeineMC/sodium#4002
+    [['[15:37:05] [Render thread/INFO]: OpenGL Vendor: NVIDIA Corporation',
+      '[15:37:05] [Render thread/INFO]: OpenGL Renderer: NVIDIA GeForce RTX 4060/PCIe/SSE2',
+      '[15:37:05] [Render thread/INFO]: OpenGL Version: 3.3.0 NVIDIA 610.88',
+      '[15:37:05] [Render thread/INFO]: Modifying OpenGL context to apply workarounds for the NVIDIA graphics driver...',
+      '[15:37:05] [Render thread/INFO]: Enabling GL_DEBUG_OUTPUT_SYNCHRONOUS to force the NVIDIA driver to disable threaded command submission',
+      '[15:37:06] [Render thread/INFO]: OpenAL initialized on device OpenAL Soft on 스피커(Realtek(R) Audio)',
+      '[15:37:06] [Render thread/INFO]: Sound engine started',
+      '[15:37:06] [Render thread/INFO]: Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas'].join('\n'), []],
+    // 开了 -Dorg.lwjgl.util.Debug=true 的正常输出（Axolotl-Launcher/Axolotl#244 评论的截图里，这几行被当成了崩溃特征）
+    ['libglfw.so not found in java.library.path=/home/{COMPUTER_USERNAME}/.local/share/red.ghs.axolotl/meta/natives/26.2-0.19.5/java', []],
+    ['Loaded from system paths: /imc/games/opt/glfw-preedit/libglfw.so', []],
+  ]);
   table('路径', '网络给的文件名只留最后一段', (x) => fo.fileNameOnly(x), [['a.jar', 'a.jar'], ['../../a.jar', 'a.jar'], ['a\\b\\c.jar', 'c.jar'], ['a:b?.jar', 'a_b_.jar']]);
   table('名字', '不能用的配置名', (x) => !!rules.problemText(x, { max: 80 }), [['正常', false], ['a b', false], ['CON', true], ['nul.txt', true], ['a;b', true], ['a/b', true], ['x.', true], ['x ', true], ['x'.repeat(81), true]]);
   table('名字', 'safeName 不留非法字符', (x) => rules.nameProblem(rules.safeName(x, {}), {}) === null || !rules.nameProblem(rules.safeName(x, {}), {}), [['a/b', true], ['a:b*c?', true], ['CON', true], ['..', true], ['x.', true], ['', true]]);
@@ -262,6 +341,8 @@ app.whenReady().then(async () => {
   const walkSrc = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walkSrc(f); else if (/\.js$/.test(e.name)) for (const m of fs.readFileSync(f, 'utf8').matchAll(/\bmsg\('((?:[^'\\]|\\.)+)'/g)) if (dict[m[1]] == null) missing.push(`${path.relative(H.REPO, f)}: ${m[1]}`); } };
   walkSrc(path.join(H.REPO, 'src', 'main'));
   check('结构化消息', '主进程用到的每个消息模板英文字典里都有', missing.length === 0, missing.slice(0, 6));
+  const noEn = core('launcher').CRASH_RULES.map(([, m]) => m).filter((m) => !dict[m]);
+  check('崩溃原因', '每条崩溃原因都有英文', noEn.length === 0, noEn);
   i18n.setLang(was);
   // 自动进服务器：地址拆成主机和端口（IPv6 带方括号；以前按冒号一拆，[::1]:25565 就拆坏了）
   table('服务器地址', '自动进服务器的地址拆成主机和端口', (a) => core('launcher').hostPort(a), [

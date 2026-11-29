@@ -344,18 +344,27 @@ function createLogParser(onLine) {
 }
 
 // ───────────────────────── 崩溃分析 ─────────────────────────
+// JVM 自己崩溃（hs_err）时出错位置是显卡驱动：只认「Problematic frame」下面那一行。hs_err 后面的 Dynamic libraries 会列出所有加载了的文件，每台电脑都有显卡驱动
+const GPU_FRAME = 'C {2}\\[(?:atio6axx|nvoglv64|ig\\w{1,8}icd64)\\.dll\\+0x';
 const CRASH_RULES = [
   [/UnsupportedClassVersionError|has been compiled by a more recent version of the Java Runtime|class file version (\d+)/, 'Java 版本过低：当前 Java 无法运行该游戏或某个 Mod，请在版本设置中更换为更高版本的 Java'],
   [/java\.lang\.OutOfMemoryError|Could not reserve enough space|Invalid maximum heap size|There is insufficient memory/, '内存不足：请适当调整内存分配（32 位 Java 最多只能分配约 1GB）'],
+  [/There is not enough space on the disk|磁盘空间不足。/, '磁盘空间不足：请清理磁盘空间，或在「设置 → 游戏目录」中换到空间更大的磁盘'],
   [/Pixel format not accelerated|WGL: The driver does not appear to support OpenGL|GLFW error 65542|OpenGL 2\.0 is not supported|Couldn't set pixel format/, '显卡驱动不支持 OpenGL：请更新显卡驱动，或确认没有使用基础显示适配器；如果正在用远程控制或串流软件，游戏窗口可能开在了它的虚拟显示器上，把主显示器换回电脑自己的屏幕再试'],
+  [new RegExp(`# ${GPU_FRAME}`), '显卡驱动崩溃：游戏崩在显卡驱动的文件里。在「一键修复」里做一次全面检测，它会检查显卡驱动是不是太旧并给出官方下载页；如果是刚更新驱动、刚加了画面类 Mod 或光影之后才出现的，先换回原来的试试'],
+  [new RegExp(`# Problematic frame:\\r?\\n# (?!${GPU_FRAME})`), 'Java 虚拟机崩溃：崩在本机代码里（驱动、Java 或 Mod 自带的库），不是普通的游戏报错。游戏文件夹里 hs_err_pid 开头的文件中，「Problematic frame」下面一行写着出错的文件。先在「一键修复」里做一次全面检测（会检查显卡驱动和 Java）；装了 Mod 的，把最近加的 Mod 先停用试试'],
   [/MixinApplyError|InvalidMixinException|Mixin apply failed|mixin.*failed/i, 'Mod 的 Mixin 注入失败：通常是 Mod 之间冲突或 Mod 与游戏版本不匹配'],
   [/Could not find required mod|requires .{1,80} which is missing|Missing or unsupported mandatory dependencies|Unmet dependency listing|depends on .{1,60}, which is missing/i, '缺少前置 Mod：请根据日志安装缺失的依赖'],
+  [/Missing language \S+ version \S+ wanted by [^\n]*, found /, 'Mod 需要的加载器版本不对：日志里「Missing language … wanted by」后面是 Mod 的文件名。写着 javafml 的是 Forge / NeoForge 本身的版本对不上，换成适合当前游戏版本和加载器的那一版 Mod；写着 kotlinforforge 的，更新 Kotlin for Forge'],
   [/DuplicateModsFoundException|Found duplicate mods|Duplicate mods found|Mod ID .{1,60} is duplicated/i, '存在重复的 Mod：请删除重复的 Mod 文件'],
+  [/Invalid id \d+ - maximum id range exceeded/, 'Mod 加的内容超过了 ID 上限：这个游戏版本能登记的方块、物品等数量有限（1.12.2 最多 4096 种方块）。1.12.2 可以装 JustEnoughIDs 去掉方块、物品和生物群系的 ID 上限，或者减少添加大量方块的 Mod'],
   [/Incompatible mods found|is incompatible with|Incompatible mod set/i, 'Mod 不兼容：存在版本不兼容的 Mod'],
   [/java\.lang\.module\.ResolutionException|reads more than one module named|Modules .{1,80} export package/, 'Mod 模块冲突：可能安装了重复或冲突的 Mod / 依赖库'],
   [/Unrecognized VM option|Unrecognized option|Could not create the Java Virtual Machine/, 'JVM 参数错误：请检查自定义 JVM 参数是否与当前 Java 版本兼容'],
   [/UnsatisfiedLinkError|no lwjgl in java\.library\.path|Failed to locate library/, '本地库加载失败：可能是 Java 架构与系统不匹配，或 natives 文件损坏'],
   [/codechicken[./]lib[./]/, '缺少 CodeChickenLib：CodeChickenCore / NEI 需要它，但它的原下载站已关闭。1.7.x 启动器会自动补全；1.6.x 已无公开下载源，请手动放入 mods/<游戏版本>/ 或改用其他合成表 Mod'],
+  // 只认崩溃报告开头那段异常里的：正常的日志里也常有这句话（log4j 删不掉还被占着的 latest.log 时会打一行）
+  [/Minecraft Crash Report ----(?:(?!A detailed walkthrough of the error)[\s\S]){0,60000}?(?:being used by another process|另一个程序正在使用此文件)/, '文件被占用：游戏要用的文件正被别的程序占着（比如打开着配置文件的编辑器、正在扫描的杀毒软件）。崩溃报告里 FileSystemException 那一行写着是哪个文件，关掉占用它的程序后再试'],
   [/ClassNotFoundException|NoClassDefFoundError|NoSuchMethodError|NoSuchFieldError/, '缺少类或方法：可能有 Mod 版本不匹配，或游戏文件不完整（可尝试“补全文件”）'],
   [/Manually triggered debug crash/, '手动触发的调试崩溃（F3 + C）'],
   [/Failed to verify username|Invalid session|Not authenticated with/, '账户验证失败：请重新登录账户'],

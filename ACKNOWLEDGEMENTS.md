@@ -13,6 +13,7 @@
 | Mod 中文名、中文 / 缩写搜索 | PCL2、HMCL | 受启发 | 受 PCL2 的 Mod 中文名翻译和搜索、HMCL 内置的 Mod 对照表启发。本地对照表是本项目自己整理的，没有复制它们的数据文件；查不到时可以选择从 MC 百科读取 |
 | 皮肤管理和 3D 皮肤预览 | HMCL、PCL2 | 独立实现，功能相似 | 3D 预览用 CSS 3D 自己实现 |
 | 崩溃分析、一键 Debug、一键修复 | PCL2、HMCL | 独立实现，功能相似 | 日志规则、二分排查、测试启动和硬件检测是自己写的。规则匹配的是游戏、Java 和加载器自己输出的报错原文，所以有些关键字和 HMCL、PCL2 的规则相同（例如 Pixel format not accelerated） |
+| 崩溃原因里 JVM 崩溃、磁盘满、文件被占用等几条规则 | Axolotl | 受启发 | 要补哪几种原因，参考了 Axolotl 的 issue #244 列的清单（那份清单出自 Crash Assistant 这个 Mod）。规则是照公开 issue 里的真实日志自己写的，没有复制它们的规则和文字 |
 | 版本隔离 / 每个配置一套存档和设置 | PCL2、HMCL、Prism Launcher | 独立实现，功能相似 | 「共享」和「测试副本」两种方式是本项目的做法 |
 | 整合包安装和导出（Modrinth / CurseForge） | HMCL、PCL2、Prism Launcher | 独立实现，功能相似 | 按 Modrinth、CurseForge 公开的整合包格式实现 |
 | Forge / NeoForge 自动安装 | HMCL、PCL2 | 独立实现，功能相似 | 按官方安装程序的格式，在后台运行它的处理步骤 |
