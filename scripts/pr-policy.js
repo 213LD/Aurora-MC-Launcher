@@ -22,8 +22,8 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-// 不转义中文路径（默认会写成 "\346\210\252..."，扩展名就认不出来了）；不带颜色（color.ui=always 时数字前面有转义符）
-const git = (cwd, ...args) => execFileSync('git', ['-c', 'core.quotePath=false', '-c', 'color.ui=false', ...args], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+// 不转义中文路径（默认会写成 "\346\210\252..."，扩展名就认不出来了）；不带颜色（color.ui 或 color.grep 设成 always 时数字前面有转义符）
+const git = (cwd, ...args) => execFileSync('git', ['-c', 'core.quotePath=false', '-c', 'color.ui=false', '-c', 'color.grep=false', ...args], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 const show = (cwd, rev, file) => { try { return git(cwd, 'show', `${rev}:${file}`); } catch { return null; } };
 const json = (s) => { try { return s == null ? null : JSON.parse(s); } catch { return null; } };
 
