@@ -19,7 +19,7 @@ const isolation = require('./isolation');
 const { withZip } = require('../engine/zip');
 const { exists, splitArgs, osName, totalMemMB, freeMemMB, rmrf, throwIfAborted, clipLog } = require('../engine/util');
 const { writeFileSafe } = require('../engine/fileops');
-const { lineDecoder } = require('../engine/procenc');
+const { lineDecoder, systemAcp, unencodable } = require('../engine/procenc');
 const { withReason } = require('../engine/errors');
 const { nm } = require('../../shared/i18n');
 
@@ -411,6 +411,21 @@ async function analyzeCrash(game) {
 const SUCCESS_RE = /Sound engine started|Forge Mod Loader has successfully loaded|textures\/atlas\/blocks\.png-atlas|OpenAL initialized/;
 const FAIL_RE = /Incompatible mods found|Missing or unsupported mandatory dependencies|Mod loading has failed|Mod loading failed|Loading errors encountered|ModLoadingException|Failed to load mods|Some of your mods are incompatible|has failed to load correctly|---- Minecraft Crash Report ----|A potential solution has been determined|MixinApplyError|Mixin apply failed|LoadingFailedException|MissingModsException|DuplicateModsFoundException|Currently, [\w.-]+ is not installed/;
 
+/**
+ * 启动前：Java 要用的路径里有没有系统代码页表示不了的字符（procenc.unencodable；同类问题见 Axolotl-Launcher/Axolotl#397）。
+ * 配置名在 natives 目录、自己的 jar 和独立的游戏目录里。在代码页 1252 的 Windows 上用 1.20.1 实测：原版报「找不到主类」；
+ * Fabric 报 InvalidPathException，或者 Java 把 --gameDir 里的 ? 当通配符，换成了另一个配置的文件夹，再因为 natives 目录不对而崩溃。
+ * 引用别的启动器的目录（customGameDir）只查上级：最后一段碰巧只有一个文件夹对得上通配符时能启动，拿不准的不拦。
+ */
+function assertEncodable(id, v, gameDir) {
+  const dir = [versions.versionDir(id), versions.versionJarPath(v._jarId), path.dirname(gameDir)].find((d) => unencodable(d).length);
+  if (!dir) return;
+  const inName = unencodable(id);
+  const chars = nm((inName.length ? inName : unencodable(dir)).join(' '));
+  throw withReason(inName.length ? `配置名「${nm(id)}」里有这台电脑的系统编码（代码页 ${systemAcp()}）表示不了的字符：${chars}。Java 认不出这样的路径，游戏进不去。先把配置改个名字再启动。` : `路径里有这台电脑的系统编码（代码页 ${systemAcp()}）表示不了的字符：${chars}。Java 认不出这样的路径，游戏进不去：${nm(dir)}`,
+    { code: 'PATH_ENCODING', message: '路径里有系统编码表示不了的字符', hint: inName.length ? '重命名这个配置，去掉这些字符' : '给这个文件夹改名或换个位置，路径里不要有这些字符' });
+}
+
 // ───────────────────────── 启动 ─────────────────────────
 async function launch(id, task, opts = {}) {
   if (!id) throw new Error('请先选择一个游戏版本');
@@ -425,6 +440,7 @@ async function launch(id, task, opts = {}) {
   task.update({ detail: '解析版本…' });
   await versions.ensureParents(id, task);
   const v = await versions.resolveVersion(id);
+  assertEncodable(id, v, versions.gameDirFor(id, info)); // 在下载 Java 和补全文件之前
 
   task.update({ detail: '选择 Java…' });
   const req = versions.requiredJava(v);
