@@ -77,8 +77,8 @@ function check(cwd, baseArg) {
   const changed = git(cwd, 'diff', '--name-status', '--no-renames', base, 'HEAD').split(/\r?\n/).filter(Boolean).map((l) => { const [st, ...f] = l.split('\t'); return { st, file: f.join('\t') }; });
   const binary = new Set(git(cwd, 'diff', '--numstat', '--no-renames', base, 'HEAD').split(/\r?\n/).filter((l) => l.startsWith('-\t-\t')).map((l) => l.slice(4)));
   const files = new Set(changed.map((c) => c.file));
-  // 这个 PR 自己加进 CI 的时候不算（目标分支上还没有）
-  const ciAtBase = show(cwd, base, '.github/workflows/pr-checks.yml') != null;
+  // 目标分支上还没有任何 workflow 时（这个 PR 自己加进 CI 的时候）不算；按目录看，workflow 改名也照样算
+  const ciAtBase = git(cwd, 'ls-tree', '--name-only', base, '.github/workflows/').trim() !== '';
 
   if (files.has('package.json')) {
     const a = json(show(cwd, base, 'package.json')) || {};
@@ -208,6 +208,9 @@ async function selfTest() {
     expect('已经有 CI 以后改 package.json 的 scripts', ['CI 和检查脚本']);
     write('scripts/regress/unit.js', '// 新的测试\n'); commit();
     expect('加测试：不报', []);
+    git(dir, 'mv', '.github/workflows/pr-checks.yml', '.github/workflows/ci.yml'); base = commit();
+    write('scripts/pitfall-check.js', '// 又少一条规则\n'); commit();
+    expect('workflow 改了名字以后改检查脚本：照样报', ['CI 和检查脚本']);
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true }); // 自己建的临时仓库；不用 rmSync（删中文目录崩过，见 pitfall-check.js）
   }
