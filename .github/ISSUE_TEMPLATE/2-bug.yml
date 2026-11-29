@@ -1,0 +1,131 @@
+name: 其他 Bug / Other bug
+description: 下载和安装、登录和皮肤、存档、界面这些地方出的问题。游戏启动不了或崩溃请用上面那个表单。 / Problems with downloads, sign-in, worlds or the interface. For launch failures and crashes use the form above.
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        启动器不收集任何数据，作者只能看到你在这里填的内容。
+
+        You can write in English. The launcher has no telemetry, so the maintainer only sees what you put in this form.
+
+  - type: input
+    id: launcher_version
+    attributes:
+      label: 启动器版本 / Launcher version
+      description: 在「设置 → 关于」的第一行，exe 的文件名里也有。 / First line of Settings → About. It is also in the exe file name.
+      placeholder: 例如 1.2.2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows 版本 / Windows version
+      description: 不确定的话，按 Win + R，输入 winver 再回车。 / Not sure? Press Win + R, type winver and press Enter.
+      options:
+        - Windows 11
+        - Windows 10
+        - 其他 / Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 哪一部分出了问题 / Which part has the problem
+      options:
+        - 下载或安装（游戏、加载器、Mod、整合包、Java） / Download or install (game, loader, mods, modpacks, Java)
+        - 登录、账户、皮肤 / Sign-in, accounts, skins
+        - 存档、备份、导入和导出 / Worlds, backups, import and export
+        - 界面、设置和其他 / Interface, settings and anything else
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 你做了什么，看到了什么 / What you did and what happened
+      description: 从打开启动器开始，一步一步写，最后写上你本来以为会怎样。可以把截图直接拖进来。 / Step by step, starting from opening the launcher, then what you expected instead. You can drag screenshots in.
+      placeholder: |
+        1. 打开「下载」，搜了……
+        2. 点了……
+        3. 提示「……」
+        本来应该：……
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 每次都这样吗 / Does it happen every time
+      options:
+        - 每次都会 / Every time
+        - 有时会 / Sometimes
+        - 只出现过一次 / It happened once
+    validations:
+      required: true
+
+  - type: dropdown
+    id: place
+    attributes:
+      label: 启动器放在哪 / Where the launcher is kept
+      description: |
+        exe、数据文件夹或游戏目录在下面这些位置的，请选上，可以多选。数据文件夹在哪：点「设置 → 关于」里的「数据目录」按钮。
+
+        Select every place that holds the exe, the data folder or the game folder. To find the data folder, click "Data folder" in Settings → About.
+      multiple: true
+      options:
+        - 都不是，在普通文件夹里（例如 D:\Games） / None of these, a normal folder
+        - 桌面 / Desktop
+        - 下载文件夹 / Downloads
+        - OneDrive 等同步文件夹 / OneDrive or another synced folder
+        - U 盘或移动硬盘 / USB stick or removable drive
+        - 网络盘或 NAS / Network drive or NAS
+        - 没有解压，在压缩包里直接打开的 / Run from inside an archive without extracting
+        - Program Files 等写不进去的文件夹 / Program Files or another folder that can't be written to
+        - 不清楚 / Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: account
+    attributes:
+      label: 账户类型 / Account type
+      description: 和登录、皮肤、进服务器有关的问题请选。 / Fill this in for sign-in, skin and multiplayer problems.
+      options:
+        - 微软正版 / Microsoft
+        - 外置登录（LittleSkin 等皮肤站） / Third-party sign-in (LittleSkin etc.)
+        - 离线账户 / Offline account
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: 下载源 / Download source
+      description: 下载或安装出问题时请选，在「设置 → 下载」里看。 / Fill this in for download and install problems. It is under Settings → Downloads.
+      options:
+        - 自动 / Auto
+        - Mojang 官方 / Mojang official
+        - BMCLAPI 镜像 / BMCLAPI mirror
+
+  - type: textarea
+    id: log
+    attributes:
+      label: 日志 / Log
+      description: |
+        问题和某一局游戏有关的，附上那一局的日志：左边「日志中心」→ 选那一局 → 日志上方的「导出整份日志」按钮 → 把文件拖进来。
+        导出的是游戏输出的原文。上传前用记事本打开，搜 `token`，有 `(Session ID is token:…)` 这样的一行就把 `token:` 后面那一长串删掉。不要传 `hs_err_pid` 开头的文件和数据目录里的 `accounts.json`，里面有登录令牌。
+
+        If the problem involves a game session, attach its log: open Log Center, pick the session, click "Export the whole log" above the log and drag the file in. The export is the game's raw output, so open it in Notepad first, search for `token`, and delete the long string after `token:` in any line like `(Session ID is token:…)`. Do not upload files named `hs_err_pid…` or `accounts.json` from the data folder, because they contain sign-in tokens.
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认 / Before you submit
+      options:
+        - label: 我搜过[现有的 issue](https://github.com/213LD/Aurora-MC-Launcher/issues?q=is%3Aissue)，没有人报过同样的问题 / I searched the existing issues and found no report of the same problem
+          required: true
+        - label: 我用的是 [Releases](https://github.com/213LD/Aurora-MC-Launcher/releases/latest) 里最新的版本（启动器不会自己检查更新） / I am on the latest release (the launcher does not check for updates)
+          required: true
+        - label: 我要提交的日志、截图和文字里没有访问令牌、刷新令牌、密码和账户邮箱 / Nothing I am submitting contains an access token, refresh token, password or account email
+          required: true

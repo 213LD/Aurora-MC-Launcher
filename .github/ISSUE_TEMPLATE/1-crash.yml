@@ -1,0 +1,127 @@
+name: 游戏启动不了或崩溃 / Game won't start or crashes
+description: 点了启动却进不去游戏、报错、玩到一半闪退。要附上那一局的日志。 / The game fails to launch or crashes. The session log is required.
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        启动器不收集任何数据，也不会自己上传日志，作者只能看到你在这里填的内容。
+
+        You can write in English. The launcher has no telemetry, so the maintainer only sees what you put in this form.
+
+  - type: input
+    id: launcher_version
+    attributes:
+      label: 启动器版本 / Launcher version
+      description: 在「设置 → 关于」的第一行，exe 的文件名里也有。 / First line of Settings → About. It is also in the exe file name.
+      placeholder: 例如 1.2.2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows 版本 / Windows version
+      description: 不确定的话，按 Win + R，输入 winver 再回车。 / Not sure? Press Win + R, type winver and press Enter.
+      options:
+        - Windows 11
+        - Windows 10
+        - 其他 / Other
+    validations:
+      required: true
+
+  - type: input
+    id: game
+    attributes:
+      label: 游戏版本和加载器 / Game version and mod loader
+      description: 整合包请写整合包的名字和版本。 / For a modpack, give its name and version.
+      placeholder: 例如 1.20.1 + Forge 47.2.0，或者「原版 1.21.4」
+    validations:
+      required: true
+
+  - type: dropdown
+    id: account
+    attributes:
+      label: 账户类型 / Account type
+      options:
+        - 微软正版 / Microsoft
+        - 外置登录（LittleSkin 等皮肤站） / Third-party sign-in (LittleSkin etc.)
+        - 离线账户 / Offline account
+    validations:
+      required: true
+
+  - type: dropdown
+    id: place
+    attributes:
+      label: 启动器放在哪 / Where the launcher is kept
+      description: |
+        exe、数据文件夹或游戏目录在下面这些位置的，请选上，可以多选。数据文件夹在哪：点「设置 → 关于」里的「数据目录」按钮。
+
+        Select every place that holds the exe, the data folder or the game folder. To find the data folder, click "Data folder" in Settings → About.
+      multiple: true
+      options:
+        - 都不是，在普通文件夹里（例如 D:\Games） / None of these, a normal folder
+        - 桌面 / Desktop
+        - 下载文件夹 / Downloads
+        - OneDrive 等同步文件夹 / OneDrive or another synced folder
+        - U 盘或移动硬盘 / USB stick or removable drive
+        - 网络盘或 NAS / Network drive or NAS
+        - 没有解压，在压缩包里直接打开的 / Run from inside an archive without extracting
+        - Program Files 等写不进去的文件夹 / Program Files or another folder that can't be written to
+        - 不清楚 / Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 你做了什么，看到了什么 / What you did and what happened
+      description: 从打开启动器开始，一步一步写。有报错弹窗的，把上面的字抄下来或者截图。 / Step by step, starting from opening the launcher. Copy or screenshot any error dialog.
+      placeholder: |
+        1. 在「游戏配置」里点了……的启动
+        2. 进度走到……
+        3. 弹出「游戏意外退出」，上面写着……
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 每次都这样吗 / Does it happen every time
+      options:
+        - 每次都会 / Every time
+        - 有时会 / Sometimes
+        - 只出现过一次 / It happened once
+    validations:
+      required: true
+
+  - type: upload
+    id: log
+    attributes:
+      label: 这一局的日志 / Log of that session
+      description: |
+        1. 点启动器左边的「日志中心」，在列表里选出问题的那一局（崩溃的带「崩溃」标记）。
+        2. 日志上方有一排按钮，点鼠标放上去显示「导出整份日志」的那个，存成一个 .log 文件。
+        3. 用记事本打开这个文件，搜 `token`。有些旧版本的游戏会打印一行 `(Session ID is token:…)`，有的话把 `token:` 后面那一长串删掉再保存。启动器导出的是游戏输出的原文，不会替你去掉它。
+        4. 把文件拖进下面的框，或者点一下框再选它。请传整份文件，不要只截最后几行。
+
+        左边没有「日志中心」：简洁模式开着，先到「设置 → 常规」里关掉。
+        日志中心里没有这一局：游戏还没开始就报错了，传一张报错的截图。
+        不要传 `hs_err_pid` 开头的文件和数据目录里的 `accounts.json`，里面有登录令牌。
+
+        English: open Log Center in the sidebar and pick the session (crashed ones are marked "Crash"). Above the log, click the button whose tooltip is "Export the whole log". The export is the game's raw output and nothing is removed from it, so open the file in Notepad, search for `token`, and if an old game version printed `(Session ID is token:…)`, delete the long string after `token:`. Then drop the file below. If the sidebar has no Log Center, turn off Simple mode in Settings → General. If the session is not listed, the launch failed before the game started, so upload a screenshot of the error. Do not upload files named `hs_err_pid…` or `accounts.json` from the data folder, because they contain sign-in tokens.
+    validations:
+      required: true
+      accept: '.log,.txt,.zip,.png,.jpg,.jpeg'
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认 / Before you submit
+      options:
+        - label: 我搜过[现有的 issue](https://github.com/213LD/Aurora-MC-Launcher/issues?q=is%3Aissue)，没有人报过同样的问题 / I searched the existing issues and found no report of the same problem
+          required: true
+        - label: 我用的是 [Releases](https://github.com/213LD/Aurora-MC-Launcher/releases/latest) 里最新的版本（启动器不会自己检查更新） / I am on the latest release (the launcher does not check for updates)
+          required: true
+        - label: 我要提交的日志、截图和文字里没有访问令牌、刷新令牌、密码和账户邮箱 / Nothing I am submitting contains an access token, refresh token, password or account email
+          required: true
