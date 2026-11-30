@@ -1,0 +1,27 @@
+name: 功能建议 / Feature request
+description: 想让启动器多做一件事，或者把某个地方改得更好用。 / Suggest something new or a change to how the launcher works.
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么问题 / What problem would this solve
+      description: 你在做什么的时候觉得不方便？现在是怎么凑合的？ / What were you trying to do, and how do you get by today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望启动器怎么做 / What you would like the launcher to do
+      description: 可以把截图或草图直接拖进来。 / You can drag screenshots or sketches in.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认 / Before you submit
+      options:
+        - label: 我搜过[现有的 issue](https://github.com/213LD/Aurora-MC-Launcher/issues?q=is%3Aissue)，没有人提过同样的建议 / I searched the existing issues and found no request for the same thing
+          required: true

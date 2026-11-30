@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 先看看是不是最新版 / Check for a newer release first
+    url: https://github.com/213LD/Aurora-MC-Launcher/releases/latest
+    about: 启动器不会自己检查更新，新版本里可能已经修好了。 / The launcher does not check for updates, and a newer release may already have the fix.
+  - name: 想提交代码请先看贡献指南 / Read CONTRIBUTING before sending a PR
+    url: https://github.com/213LD/Aurora-MC-Launcher/blob/main/CONTRIBUTING.md
+    about: 新功能与行为改动请先开 issue 等维护者确认，再开始写代码。 / Open an issue and wait for the maintainer's go-ahead before writing new features.

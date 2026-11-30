@@ -149,6 +149,8 @@ This repository is exported from the author's private development repository, so
 
 Please use [Issues](https://github.com/213LD/Aurora-MC-Launcher/issues). When reporting a crash, attaching that session's log from the Log Center helps a lot.
 
+Before sending code, read [CONTRIBUTING.en.md](CONTRIBUTING.en.md): new features start with an issue and the maintainer's go-ahead.
+
 ## License
 
 Copyright (C) 2026 213LD

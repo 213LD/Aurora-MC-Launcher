@@ -147,6 +147,8 @@ scripts/               打包、各种检查；regress/ 是回归测试
 
 到 [Issues](https://github.com/213LD/Aurora-MC-Launcher/issues) 提。报崩溃时附上日志中心里那一局的日志会快很多。
 
+想提交代码，先读 [CONTRIBUTING.md](CONTRIBUTING.md)：新功能要先开 issue，等维护者同意再写。
+
 ## 许可证
 
 Copyright (C) 2026 213LD
