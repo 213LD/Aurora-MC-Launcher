@@ -1,0 +1,95 @@
+# 公开仓库 PR 检查：只读权限、不用 secret、不跑 push（发版前由维护者在本地跑完整关卡）。
+# 外部 PR 使用 pull_request，所有 Action 锁定在提交号上，npm ci 禁用第三方安装脚本。
+name: PR 检查
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    name: 规则与静态检查
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      run_tests: ${{ steps.scope.outputs.run_tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: PR 检查脚本自检
+        run: node scripts/pr-policy.js --self-test
+      - name: Issue 表单格式校验
+        run: node scripts/pr-policy.js --check-templates
+      - name: 要先商量的改动（scripts/pr-policy.js）
+        if: github.event_name == 'pull_request'
+        run: node scripts/pr-policy.js HEAD^1
+      - name: 检查是否同步了英文译文（提示）
+        if: github.event_name == 'pull_request'
+        run: node scripts/pr-policy.js --warn-i18n HEAD^1
+      - name: 静态检查（踩坑、未定义引用、分层）
+        run: |
+          node scripts/pitfall-check.js
+          node scripts/undef-check.js
+          node scripts/layer-check.js --strict
+      - name: ACKNOWLEDGEMENTS.md 和 credits.js 一致
+        run: |
+          node scripts/build-credits.js --public --out "$RUNNER_TEMP"
+          diff -u --strip-trailing-cr ACKNOWLEDGEMENTS.md "$RUNNER_TEMP/ACKNOWLEDGEMENTS.md" || { echo "::error file=ACKNOWLEDGEMENTS.md::改了 src/renderer/js/credits.js 以后要运行 node scripts/build-credits.js --public"; exit 1; }
+      - name: 判断是否需要跑 Windows 测试
+        id: scope
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run_tests=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BASE=$(git merge-base HEAD^1 HEAD)
+          CHANGED=$(git diff --name-only "$BASE" HEAD)
+          NEED=false
+          for f in $CHANGED; do
+            case "$f" in
+              README.md|README.en.md|CONTRIBUTING.md|CONTRIBUTING.en.md|LICENSE|.github/ISSUE_TEMPLATE/*|.github/pull_request_template.md|docs/*) ;;
+              *) NEED=true; break ;;
+            esac
+          done
+          echo "run_tests=$NEED" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: npm test（Windows）
+    needs: policy
+    if: needs.policy.outputs.run_tests == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: 'npm'
+      - name: 安装依赖与 Electron 本体
+        shell: cmd
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/electron/install.js
+      - name: 临时目录用长名字，系统代码页按中文 Windows
+        run: |
+          $t = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
+          "TEMP=$t" >> $env:GITHUB_ENV
+          "TMP=$t" >> $env:GITHUB_ENV
+          reg add HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage /v ACP /t REG_SZ /d 936 /f
+      - run: npm test
