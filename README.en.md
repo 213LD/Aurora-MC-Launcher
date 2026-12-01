@@ -4,7 +4,7 @@
 
 [简体中文](README.md)
 
-A Minecraft: Java Edition launcher for Windows. One exe, nothing to install: download the game, install mods, set up modpacks and track down crashes, all in one window.
+A Minecraft: Java Edition launcher for Windows. One exe, nothing to install: download the game, install mods, set up modpacks, play together with a room code, host and manage servers, and track down crashes, all in one window.
 
 **Promo video** (in Chinese, on Bilibili): [see what Aurora MC Launcher can do](https://www.bilibili.com/video/BV1iNyLzcEwT/)
 
@@ -36,16 +36,31 @@ Keep vanilla, your own modded setups and modpacks apart, and switch with one cli
 
 - The game: Mojang's official servers or the BMCLAPI mirror; the launcher picks the faster one and switches when a download stalls
 - Loaders: one-click install of Fabric, Quilt, Forge, NeoForge and OptiFine
-- Mods, modpacks, resource packs and shaders: search and download from Modrinth and CurseForge, with required dependencies added automatically
+- Mods, plugins, modpacks, resource packs and shaders: search and download from Modrinth and CurseForge (plus Hangar / SpigotMC for plugins) with dependencies added automatically; one-click translation is built into cards, entire pages and long project descriptions across all 5 resource types
+- Installed mods support version switching, history rollbacks and quick links to their Modrinth or CurseForge pages
 - Java: finds the Java already on your computer and downloads the right version when one is missing
 
 ![Download Center](docs/images/en-download.png)
 
 ### Mod Planner: say what you want to play, get a whole setup
 
-Pick a game version, a loader and what you want to play (performance, shaders, tech, magic, adventure…). The planner builds a list of curated and popular mods, adds the dependencies and flags conflicts. Confirm it and the planner downloads everything, creates the profile and test-launches it once.
+Pick a game version, a loader and what you want to play (performance, shaders, tech, magic, adventure…, or "Pick everything myself"). The planner builds a list of curated and popular mods (with reasons shown and zero paid sponsorship), adds dependencies and flags conflicts. You can build a client profile, a standalone server, or both together, then download everything and run a test launch.
 
 ![Mod Planner](docs/images/en-planner.png)
+
+### One-click Multiplayer: play with friends using a room code
+
+- **No public IP or port forwarding**: the host opens a room and shares a room code; friends enter the code in "Join a friend's room" to launch straight into the world
+- **Cross-launcher compatibility**: uses the same open protocol as Terracotta in HMCL so both launchers can join each other; when both players use Aurora, versions, loaders and mods are compared upfront with options to force-join, patch the current profile or clone before patching
+- **Built-in NAT traversal**: EasyTier is downloaded automatically on first use without admin rights and exposes only the game port to room members; online-mode hosts allow offline friends to join by default (configurable in Settings)
+
+### Server Management: create, manage, mod, and back up servers
+
+- **All-in-one creation wizards**: dedicated Servers view supporting creation from a profile, a step-by-step wizard or directly from the Mod Planner; covers Vanilla, Fabric, Quilt, Forge, NeoForge, Paper, Purpur, hybrids (Arclight / Mohist), Sponge (SpongeVanilla / SpongeForge / SpongeNeo), Spigot/CraftBukkit (via BuildTools), legacy servers, or your own custom `.jar`, with multi-server parallel runs
+- **Plugin ecosystem & server-side utility mods**: role-based recommendations with single-row dropdown swapping, popular browsing and multi-source search, dependency auto-install, conflict/platform checks, updates and safe removal; dual-mode config editor (form + raw file) for 24 popular plugins; smart utility mod recommendations for pure modded servers marking server-only vs. sync-both mods
+- **Visual permissions, players & gamerules**: supports LuckPerms, GroupManager, PermissionsEx and permission templates, with 90+ Chinese command guides and inheritance links in the Permissions tab; left/right-click player actions (OP, kick, ban player/IP) and visual gamerule toggles
+- **Full server backups, restore & schedules**: per-server `aurora-backups/` snapshots covering multi-world setups, permission stores (with `/lp export` helper), plugin/core configs (skipping bulky web map tiles by default) and `.jar` files with undo protection on restore; supports automatic backups on clean stop and timed schedules from 30 minutes up to every 30 days
+- **Console, troubleshooting & cloud export**: live TPS monitoring, level-coloured UTF-8 console with search, expand mode and block/selection translation; one-click "Test connection", room hosting, Mod sync, One-click & bisect crash troubleshooting (including compatible mod downgrade hints when the loader is too old), and cloud-ready server zip export
 
 ### One-click Repair and One-click Debug
 
@@ -66,13 +81,19 @@ The default "Aurora" style, a pixel style in the spirit of the game, and a compa
 ### And more
 
 - **Move in from other launchers**: import profiles and saves from the official launcher, HMCL, PCL2 and MultiMC / Prism Launcher; the original files are never changed
-- **Accounts**: Microsoft sign-in (device code flow, through the launcher's built-in Azure app approved by Microsoft), third-party sign-in (LittleSkin and others), and offline accounts. Offline accounts can use your own skin through the launcher's built-in local skin server
+- **Accounts & local key encryption**: Microsoft sign-in (device code flow via the launcher's approved Azure app), third-party sign-in (LittleSkin and others), and offline accounts with a built-in local skin server; CurseForge and translation API keys are encrypted locally using Windows protection
 - **Skin Center**: collect, group and preview skins in 3D, and assign them to offline accounts
-- **One-click multiplayer**: the host opens a room and sends friends the room code. No public IP or router setup needed; room codes work with Terracotta in HMCL
-- **Servers**: generate the matching server for a game profile in one click (vanilla, Fabric, Forge, NeoForge, Quilt, Paper, Purpur and more), with mods that work on a server picked automatically; console, common commands, player list and crash analysis, and friends can join a running server with a room code
-- **Log Center**: watch the game log live, filter by level, search and export; the log of every session is kept
+- **Log Center & built-in translation**: split into Client, Server and Launcher tabs with automatic crash/unexpected-exit capture, one-click log analysis, block grouping, click-to-copy, drag-selection and multi-block batch copy, redacted export and translation; translation supports Google, NiuTrans, Volcengine, Aliyun, iFLYTEK, Baidu, Azure and DeepL
 - **Your data, your choice of location**: the system default, portable mode (everything lives in a folder next to the exe, so you can copy the whole folder elsewhere), or a folder you pick
 - **A living home screen**: pixel-art plains, forests, deserts, snowy plains, cherry groves, the Nether, the End… with day and night, weather and mobs, plus ten original background tracks synthesised live by the launcher
+- **Adaptive UI & hover details**: large secondary dialogs and drawers scale smoothly with the launcher window width, and mod/plugin/resource lists show multiline details on hover
+
+## Privacy
+
+- The launcher collects no data: no analytics, no telemetry, nothing about you is uploaded, and it has no server of its own.
+- The launcher doesn't check for updates. Download new versions from this repository's Releases.
+- It only goes online when you use a feature that needs it, and then talks directly to that service: downloading (and searching) the game, mods, plugins, resource packs, shaders, Java and server software; Microsoft and third-party sign-in; Minecraft news on the home screen; importing a skin by player name, from LittleSkin or from a URL; multiplayer rooms (the two sides find each other through community public nodes, and people in the same room can see your player name); the Wiki button on a server's plugin page (looks the plugin name up on Modrinth, Hangar and SpigotMC) and Translate when you click it on Download Center items, plugins, or selected logs (only that text is sent, to the translation service chosen in Settings).
+- Everything else works without a network. When the network is gone, the launcher switches to offline mode and disables the features that need it.
 
 ## Privacy
 
@@ -115,12 +136,13 @@ npm run dist      # build dist/Aurora-MC-Launcher-<version>-Portable.exe
 src/
   main/                main process
     engine/            engine: settings, safe file I/O, downloads, mirrors, tasks, zip, nbt (knows nothing about features)
-    core/              features: versions and loaders, launching, Java, profiles and isolation, saves and backups,
-                       mods and modpacks, Mod Planner, One-click Repair (troubleshoot/), accounts (auth/), skins, migration
+    core/              features: versions and loaders, launching, Java, profiles and isolation, saves and mod rollbacks,
+                       mods and modpacks, Mod Planner, multiplayer (p2p/), server management & backups (server/),
+                       One-click Repair (troubleshoot/), accounts (auth/), skins, migration, translation
     ipc/               the bridge between the main process and the UI (forwarding only)
   renderer/            the UI
     js/base/           UI foundations: elements, dialogs, menus, toasts, translation of the English interface
-    js/pages/          the pages: home, profiles, Download Center, Mod Manager, Mod Planner, One-click Repair…
+    js/pages/          the pages: home, profiles, Download Center, Mod Manager, Mod Planner, Multiplayer, Servers, Log Center, One-click Repair…
     js/scene/          the home screen's pixel scene: world generation, mobs, weather, water and lava
     css/               styles; styles/ holds the pixel and compact styles
   shared/              shared by the main process and the UI: names, version numbers, text (i18n/)
