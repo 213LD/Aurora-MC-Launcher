@@ -4,7 +4,7 @@
 
 [简体中文](README.md)
 
-A Minecraft: Java Edition launcher for Windows. One exe, nothing to install: download the game, install mods, set up modpacks, play together with a room code, host and manage servers, and track down crashes, all in one window.
+A Minecraft: Java Edition launcher for Windows. One exe, nothing to install: download the game, install mods, set up modpacks, play with friends, run your own server and track down crashes, all in one window.
 
 **Promo video** (in Chinese, on Bilibili): [see what Aurora MC Launcher can do](https://www.bilibili.com/video/BV1iNyLzcEwT/)
 
@@ -36,31 +36,45 @@ Keep vanilla, your own modded setups and modpacks apart, and switch with one cli
 
 - The game: Mojang's official servers or the BMCLAPI mirror; the launcher picks the faster one and switches when a download stalls
 - Loaders: one-click install of Fabric, Quilt, Forge, NeoForge and OptiFine
-- Mods, plugins, modpacks, resource packs and shaders: search and download from Modrinth and CurseForge (plus Hangar / SpigotMC for plugins) with dependencies added automatically; one-click translation is built into cards, entire pages and long project descriptions across all 5 resource types
-- Installed mods support version switching, history rollbacks and quick links to their Modrinth or CurseForge pages
+- Mods, modpacks, resource packs, shaders and server plugins: search and download from Modrinth and CurseForge (plugins also from Hangar and SpigotMC), with required dependencies added automatically
+- Descriptions in another language can be translated with one click
+- Switch an installed mod to another version, or go back to the one you had if a new version causes trouble
 - Java: finds the Java already on your computer and downloads the right version when one is missing
 
 ![Download Center](docs/images/en-download.png)
 
 ### Mod Planner: say what you want to play, get a whole setup
 
-Pick a game version, a loader and what you want to play (performance, shaders, tech, magic, adventure…, or "Pick everything myself"). The planner builds a list of curated and popular mods (with reasons shown and zero paid sponsorship), adds dependencies and flags conflicts. You can build a client profile, a standalone server, or both together, then download everything and run a test launch.
+Pick a game version, a loader and what you want to play (performance, shaders, tech, magic, adventure…). The planner builds a list of curated and popular mods, adds the dependencies and flags conflicts. Every recommendation says why it is there, and none of them is sponsored; you can also skip the suggestions and pick everything yourself. Confirm it and the planner downloads everything, creates the profile and test-launches it once. To play with friends, it can build a server with the same mods at the same time.
 
 ![Mod Planner](docs/images/en-planner.png)
 
-### One-click Multiplayer: play with friends using a room code
+### One-click Multiplayer: send a room code and your friends are in
 
-- **No public IP or port forwarding**: the host opens a room and shares a room code; friends enter the code in "Join a friend's room" to launch straight into the world
-- **Cross-launcher compatibility**: uses the same open protocol as Terracotta in HMCL so both launchers can join each other; when both players use Aurora, versions, loaders and mods are compared upfront with options to force-join, patch the current profile or clone before patching
-- **Built-in NAT traversal**: EasyTier is downloaded automatically on first use without admin rights and exposes only the game port to room members; online-mode hosts allow offline friends to join by default (configurable in Settings)
+The host opens a room and sends the room code to friends. They enter it, and the launcher starts the game and takes them straight into your world. No public IP, no router setup, no administrator rights.
 
-### Server Management: create, manage, mod, and back up servers
+- Room codes work with Terracotta in HMCL, so friends on that launcher can join too
+- When both sides use Aurora, game versions and mods are compared before joining, and anything missing can be installed in one click
+- EasyTier, the component that connects you, is downloaded the first time you use it, and only the game port is opened, only to people in the same room
 
-- **All-in-one creation wizards**: dedicated Servers view supporting creation from a profile, a step-by-step wizard or directly from the Mod Planner; covers Vanilla, Fabric, Quilt, Forge, NeoForge, Paper, Purpur, hybrids (Arclight / Mohist), Sponge (SpongeVanilla / SpongeForge / SpongeNeo), Spigot/CraftBukkit (via BuildTools), legacy servers, or your own custom `.jar`, with multi-server parallel runs
-- **Plugin ecosystem & server-side utility mods**: role-based recommendations with single-row dropdown swapping, popular browsing and multi-source search, dependency auto-install, conflict/platform checks, updates and safe removal; dual-mode config editor (form + raw file) for 24 popular plugins; smart utility mod recommendations for pure modded servers marking server-only vs. sync-both mods
-- **Visual permissions, players & gamerules**: supports LuckPerms, GroupManager, PermissionsEx and permission templates, with 90+ Chinese command guides and inheritance links in the Permissions tab; left/right-click player actions (OP, kick, ban player/IP) and visual gamerule toggles
-- **Full server backups, restore & schedules**: per-server `aurora-backups/` snapshots covering multi-world setups, permission stores (with `/lp export` helper), plugin/core configs (skipping bulky web map tiles by default) and `.jar` files with undo protection on restore; supports automatic backups on clean stop and timed schedules from 30 minutes up to every 30 days
-- **Console, troubleshooting & cloud export**: live TPS monitoring, level-coloured UTF-8 console with search, expand mode and block/selection translation; one-click "Test connection", room hosting, Mod sync, One-click & bisect crash troubleshooting (including compatible mod downgrade hints when the loader is too old), and cloud-ready server zip export
+![Multiplayer](docs/images/en-multiplayer.png)
+
+### Servers: run your own server
+
+For a world that stays up and that friends can join any time, create a server on the Servers page.
+
+![Servers](docs/images/en-server.png)
+
+- **Several ways to start**: generate one from an existing profile (mods that work on a server are picked automatically), follow the step-by-step wizard, or build it together with a profile in the Mod Planner
+- **Many server types**: vanilla, Fabric, Forge, NeoForge, Quilt, Paper, Purpur, Sponge, hybrid servers and retro versions such as Beta 1.7.3. Types that must be compiled, such as Spigot, are built on your computer after you confirm
+- **Plugins**: pick by purpose (management, anti-griefing and rollback, land claims, economy…). Missing dependencies, wrong versions and conflicts are pointed out, and the common settings of popular plugins can be edited in a form
+- **Operators and permission groups**: set up player, helper, operator and owner groups in one click, with an explanation for every command (in Chinese); right-click an online player to make them an operator, kick or ban them
+- **Backups**: back up the world, plugins and settings together and restore them in one click, automatically after every stop or on a schedule
+- **When something goes wrong**: the console is coloured by level, searchable and translatable; if the server won't start, one-click troubleshooting finds the mod causing it; to move to a cloud server later, export a zip with instructions for starting it
+
+When you create a server, you pick plugins by what they do, each with a short explanation:
+
+![Picking plugins for a new server](docs/images/en-server-plugins.png)
 
 ### One-click Repair and One-click Debug
 
@@ -81,25 +95,17 @@ The default "Aurora" style, a pixel style in the spirit of the game, and a compa
 ### And more
 
 - **Move in from other launchers**: import profiles and saves from the official launcher, HMCL, PCL2 and MultiMC / Prism Launcher; the original files are never changed
-- **Accounts & local key encryption**: Microsoft sign-in (device code flow via the launcher's approved Azure app), third-party sign-in (LittleSkin and others), and offline accounts with a built-in local skin server; CurseForge and translation API keys are encrypted locally using Windows protection
+- **Accounts**: Microsoft sign-in (device code flow, through the launcher's built-in Azure app approved by Microsoft), third-party sign-in (LittleSkin and others), and offline accounts. Offline accounts can use your own skin through the launcher's built-in local skin server. API keys for downloads and translation are stored with Windows encryption
 - **Skin Center**: collect, group and preview skins in 3D, and assign them to offline accounts
-- **Log Center & built-in translation**: split into Client, Server and Launcher tabs with automatic crash/unexpected-exit capture, one-click log analysis, block grouping, click-to-copy, drag-selection and multi-block batch copy, redacted export and translation; translation supports Google, NiuTrans, Volcengine, Aliyun, iFLYTEK, Baidu, Azure and DeepL
+- **Log Center**: logs of the game, your servers and the launcher itself, each in its own tab; filter by level, search, translate and export (sign-in tokens are hidden automatically on export). If the launcher itself runs into an error, that is recorded too
 - **Your data, your choice of location**: the system default, portable mode (everything lives in a folder next to the exe, so you can copy the whole folder elsewhere), or a folder you pick
 - **A living home screen**: pixel-art plains, forests, deserts, snowy plains, cherry groves, the Nether, the End… with day and night, weather and mobs, plus ten original background tracks synthesised live by the launcher
-- **Adaptive UI & hover details**: large secondary dialogs and drawers scale smoothly with the launcher window width, and mod/plugin/resource lists show multiline details on hover
 
 ## Privacy
 
 - The launcher collects no data: no analytics, no telemetry, nothing about you is uploaded, and it has no server of its own.
 - The launcher doesn't check for updates. Download new versions from this repository's Releases.
-- It only goes online when you use a feature that needs it, and then talks directly to that service: downloading (and searching) the game, mods, plugins, resource packs, shaders, Java and server software; Microsoft and third-party sign-in; Minecraft news on the home screen; importing a skin by player name, from LittleSkin or from a URL; multiplayer rooms (the two sides find each other through community public nodes, and people in the same room can see your player name); the Wiki button on a server's plugin page (looks the plugin name up on Modrinth, Hangar and SpigotMC) and Translate when you click it on Download Center items, plugins, or selected logs (only that text is sent, to the translation service chosen in Settings).
-- Everything else works without a network. When the network is gone, the launcher switches to offline mode and disables the features that need it.
-
-## Privacy
-
-- The launcher collects no data: no analytics, no telemetry, nothing about you is uploaded, and it has no server of its own.
-- The launcher doesn't check for updates. Download new versions from this repository's Releases.
-- It only goes online when you use a feature that needs it, and then talks directly to that service: downloading (and searching) the game, mods, resource packs, shaders, Java and server software; Microsoft and third-party sign-in; Minecraft news on the home screen; importing a skin by player name, from LittleSkin or from a URL; multiplayer rooms (the two sides find each other through community public nodes, and people in the same room can see your player name); the Wiki button on a server's plugin page (looks the plugin name up on Modrinth, Hangar and SpigotMC) and Translate when you click it (only that plugin description is sent, to the translation service chosen in Settings).
+- It only goes online when you use a feature that needs it, and then talks directly to that service: downloading (and searching) the game, mods, plugins, resource packs, shaders, Java and server software; Microsoft and third-party sign-in; Minecraft news on the home screen; importing a skin by player name, from LittleSkin or from a URL; multiplayer rooms (the two sides find each other through community public nodes, and people in the same room can see your player name); the Wiki button on a server's plugin page (looks the plugin name up on Modrinth, Hangar and SpigotMC) and Translate when you click it (only the text you want translated is sent, to the translation service chosen in Settings).
 - Everything else works without a network. When the network is gone, the launcher switches to offline mode and disables the features that need it.
 
 ## Notes
@@ -136,8 +142,8 @@ npm run dist      # build dist/Aurora-MC-Launcher-<version>-Portable.exe
 src/
   main/                main process
     engine/            engine: settings, safe file I/O, downloads, mirrors, tasks, zip, nbt (knows nothing about features)
-    core/              features: versions and loaders, launching, Java, profiles and isolation, saves and mod rollbacks,
-                       mods and modpacks, Mod Planner, multiplayer (p2p/), server management & backups (server/),
+    core/              features: versions and loaders, launching, Java, profiles and isolation, saves and backups,
+                       mods and modpacks, Mod Planner, multiplayer (p2p/), servers (server/),
                        One-click Repair (troubleshoot/), accounts (auth/), skins, migration, translation
     ipc/               the bridge between the main process and the UI (forwarding only)
   renderer/            the UI
@@ -161,7 +167,7 @@ The logo is a glass block holding an aurora night sky with an oak tree growing i
 
 ## How this project was made
 
-The code, the interface and the background music were written by an AI (Claude). The requirements, the design decisions and round after round of hands-on testing were done by the author, 213LD.
+The code, the interface and the background music were written by AI: mostly Anthropic's Claude, with Google's Gemini reviewing and testing, and taking over the coding and releases when Claude ran out of quota. The requirements, the design decisions and round after round of hands-on testing were done by the author, 213LD.
 
 This repository is exported from the author's private development repository, so its commit history starts at the public release. Version numbers in code comments (such as `1.10.7` or `2.0.0-rc9`) are internal version numbers from before the public release; public versions start again from 1.0.0 (the first Release in this repository is 1.1.1).
 
