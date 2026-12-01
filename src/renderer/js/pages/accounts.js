@@ -151,7 +151,17 @@
           label: '登录', kind: 'primary', errorTitle: '登录失败',
           onClick: async () => {
             const server = st.custom ? url.value.trim() : st.server;
-            const r = await api('accounts:yggLogin', { server, username: user.value.trim(), password: pass.value, profileId: st.pick });
+            let r;
+            try {
+              r = await api('accounts:yggLogin', { server, username: user.value.trim(), password: pass.value, profileId: st.pick, allowHttp: st.allowHttp === server });
+            } catch (e) {
+              if (!(e.reason && e.reason.code === 'YGG_HTTP')) throw e;
+              // 外网的明文 http：只提醒，玩家点「仍然使用」才用
+              const ok = await A.confirm('这个服务器不加密，登录时密码会明文传出去：同一个网络里的人（比如公共 Wi-Fi）有可能看到。能用 https 开头的地址就换成 https。', { title: '这个服务器不加密', okText: '仍然使用', danger: true });
+              if (!ok) return false;
+              st.allowHttp = server;
+              r = await api('accounts:yggLogin', { server, username: user.value.trim(), password: pass.value, profileId: st.pick, allowHttp: true });
+            }
             if (r.pick) {
               // 一个账号下有好几个角色：列出来选一个，再点一次「登录」
               st.pick = r.pick[0].id;

@@ -22,6 +22,12 @@
     }
   }
 
+  const TARGETS = [
+    { id: 'client', img: 'grass', title: '游戏配置', desc: '自己玩：在「版本」里多一个装好这些 Mod 的配置' },
+    { id: 'server', img: 'diamond', title: '服务端', desc: '给朋友连：建一个装好这些 Mod 的服务端（只装在客户端的 Mod 不放）' },
+    { id: 'both', img: 'neoforge', title: '两个都建', desc: '配置和服务端用同一套 Mod，你和朋友用这个配置就能直接进' },
+  ];
+
   function renderChoose() {
     const p = P.plan;
     const meta = P.meta || { styles: [], versions: [] };
@@ -50,9 +56,16 @@
     const rec = (vcards.find((v) => v.mc === p.mc) || {}).loaders || [];
     const nameIn = h('input.input', { value: p.name, placeholder: defaultName(), oninput: (e) => { p.name = e.target.value; save(); } });
 
+    const target = p.target || 'client';
+    const setTarget = (v) => { p.target = v; renderChoose(); save(); };
     A.mount(K.body,
+      // 要建什么：自己玩的游戏配置、给朋友连的服务端，或者两个一起（服务端用同一套 Mod，只装在客户端的不放）
       h('div.pl-section',
-        h('div.pl-label', h('b', '1'), '选择游戏版本'),
+        h('div.pl-label', h('b', '1'), '要建什么'),
+        h('div.choices.pl-targets', TARGETS.map((t) => A.choice({ layout: 'tile', img: A.blockImage(t.img, 72), title: t.title, desc: t.desc, on: target === t.id, onClick: () => setTarget(t.id) })))),
+
+      h('div.pl-section',
+        h('div.pl-label', h('b', '2'), '选择游戏版本'),
         h('div.vchips',
           vcards.map((v) => h('div', { class: `vchip ${p.mc === v.mc ? 'on' : ''}`, onclick: () => { p.mc = v.mc; P.resolved = null; nameIn.placeholder = defaultName(); renderChoose(); save(); } },
             h('img', { src: A.blockImage('grass', 48) }), h('div', h('div.vc-mc', v.mc), h('div.vc-tag', v.tag)))),
@@ -60,27 +73,31 @@
             A.select({ options: releases.map((r) => ({ value: r.id, label: r.id, sub: A.fmtDate(r.releaseTime) })), value: inList ? null : p.mc, placeholder: '其他版本…', searchable: true, width: 150, small: true, onChange: (v) => { p.mc = v; P.resolved = null; renderChoose(); save(); } })))),
 
       h('div.pl-section',
-        h('div.pl-label', h('b', '2'), '选择 Mod 加载器', avail === 'loading' || !avail ? h('span.spinner', { style: { width: '14px', height: '14px', borderWidth: '2px' } }) : null),
+        h('div.pl-label', h('b', '3'), '选择 Mod 加载器', avail === 'loading' || !avail ? h('span.spinner', { style: { width: '14px', height: '14px', borderWidth: '2px' } }) : null),
         h('div.lcards', ['fabric', 'neoforge', 'forge', 'quilt'].map((l) => {
           const n = avail && avail !== 'loading' ? avail[l] : null;
           const unavailable = n === 0;
           return h('div', { class: `lcard ${p.loader === l ? 'on' : ''} ${unavailable ? 'unavailable' : ''}`, onclick: () => { if (unavailable) return; p.loader = l; P.resolved = null; renderChoose(); save(); } },
             h('img', { src: A.blockImage(LOADER_INFO[l].kind, 64) }),
             h('div', { style: { flex: 1, minWidth: 0 } },
-              h('div.row.gap-s', h('b', A.LOADERS[l].name), rec[0] === l ? h('span.badge.accent', '推荐') : rec.includes(l) ? h('span.badge', '常用') : null, unavailable ? h('span.badge.crit', '不支持') : null),
+              h('div.row.gap-s', h('b', A.LOADERS[l].name), rec[0] === l ? A.recBadge(`Minecraft ${p.mc} 上这个加载器的 Mod 最多、最常用`) : rec.includes(l) ? h('span.badge', '常用') : null, unavailable ? h('span.badge.crit', '不支持') : null),
               h('div.lc-desc', LOADER_INFO[l].desc)));
-        }))),
+        })),
+        rec.length ? A.noSponsor('推荐的加载器') : null),
 
       h('div.pl-section',
-        h('div.pl-label', h('b', '3'), '想玩什么类型？', h('span.faint', { style: { fontWeight: 400, fontSize: '12.5px' } }, '可多选，配置器会按类型推荐精选与热门 Mod')),
+        h('div.pl-label', h('b', '4'), '想玩什么类型？', h('span.faint', { style: { fontWeight: 400, fontSize: '12.5px' } }, '可多选，配置器会按类型推荐精选与热门 Mod')),
         h('div.style-grid', meta.styles.map((s) => {
           const onSel = p.styles.includes(s.id);
           return h('div', { class: `style-card ${onSel ? 'on' : ''}`, onclick: () => { p.styles = onSel ? p.styles.filter((x) => x !== s.id) : [...p.styles, s.id]; renderChoose(); save(); } },
             h('div.sc-ico', icon(s.icon, 20)), h('div.sc-name', s.name), h('div.sc-desc', s.desc), h('div.sc-check', icon('check', 13, 3)));
-        }))),
+        }),
+        // 全部自己挑：不按玩法推荐，直接进第 2 步（清单是空的，自己搜着加）
+        h('button', { type: 'button', class: 'style-card pick-self', onclick: () => { p.styles = []; save(); K.goStep(2); } },
+          h('div.sc-ico', icon('search', 20)), h('div.sc-name', '全部自己挑'), h('div.sc-desc', '不按玩法推荐，下一步自己搜着加；只要一个空的 Mod 服也选它'), h('div.sc-go', icon('chevronRight', 16))))),
 
       h('div.pl-section',
-        h('div.pl-label', h('b', '4'), `给${A.t('term.plan')}起个名字`),
+        h('div.pl-label', h('b', '5'), target === 'server' ? '给服务端起个名字' : `给${A.t('term.plan')}起个名字`),
         h('div', { style: { maxWidth: '420px' } }, nameIn)),
 
       h('div.pl-foot',

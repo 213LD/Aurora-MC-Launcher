@@ -114,9 +114,9 @@ body:
     attributes:
       label: 日志（可选） / Log (optional)
       description: |
-        问题和某一局游戏、服务端或启动器异常有关的，可以从「日志中心」点「导出整份日志」再拖进来（1.3.x 起导出会自动隐藏常见登录令牌；1.2.2 及以前不会，发送前请搜一下 `accessToken` 和 `token`，把后面的值删掉）。不要上传原始 `hs_err_pid` 文件或 `accounts.json`。
+        问题和某一局游戏、服务端或启动器异常有关的，可以从「日志中心」对应页签点「导出整份日志」（导出会自动隐藏常见登录令牌）再拖进来。不要上传原始 `hs_err_pid` 文件或 `accounts.json`。
 
-        If relevant, export the session log or crash report from Log Center (from 1.3.x exporting redacts common sign-in tokens; on 1.2.2 and earlier, search for `accessToken` and `token` and delete the values first) and drop it here. Do not upload raw `hs_err_pid…` files or `accounts.json`.
+        If relevant, export the session log or crash report from Log Center (exporting automatically redacts common sign-in tokens) and drop it here. Do not upload raw `hs_err_pid…` files or `accounts.json`.
 
   - type: checkboxes
     id: confirm

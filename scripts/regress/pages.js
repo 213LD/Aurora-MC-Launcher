@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const PAGES = ['home', 'versions', 'download', 'mods', 'planner', 'repair', 'tasks', 'logs', 'java', 'accounts', 'skins', 'settings'];
+const PAGES = ['home', 'versions', 'download', 'multiplayer', 'servers', 'mods', 'planner', 'repair', 'tasks', 'logs', 'java', 'accounts', 'skins', 'settings'];
 // 设置页分了类（rc2），一次只显示一类
 const SETTINGS = ['general', 'look', 'game', 'download', 'data', 'a11y', 'about'];
 // 跟着选中的配置变的页面：按钮走查默认在装了 Fabric 的配置下走，这几页再在纯原版配置下走一遍（walk.js --profile=Vanilla）

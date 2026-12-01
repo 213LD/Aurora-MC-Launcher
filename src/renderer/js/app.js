@@ -7,6 +7,8 @@
     { id: 'home', label: t('nav.home'), icon: 'home' },
     { id: 'versions', label: t('nav.versions'), icon: 'layers' },
     { id: 'download', label: t('nav.download'), icon: 'download' },
+    { id: 'multiplayer', label: t('nav.multiplayer'), icon: 'globe' }, // 一键联机
+    { id: 'servers', label: t('nav.servers'), icon: 'server' }, // 服务端（腐竹版）
     { id: 'mods', label: t('nav.mods'), icon: 'puzzle' },
     { id: 'planner', label: t('nav.planner'), icon: 'sparkles' },
     { id: 'repair', label: t('nav.repair'), icon: 'wrench' },
@@ -171,7 +173,7 @@
   const lastLaunchAt = new Map();
 
   /** opts.again：玩家已经明确选了「再启动一个实例」（主页按钮的菜单），不用再问 */
-  async function launch(id, { again = false } = {}) {
+  async function launch(id, { again = false, p2pHost = false, join = '' } = {}) {
     if (!id) return;
     if (!again && Date.now() - (lastLaunchAt.get(id) || 0) < 800) return;
     lastLaunchAt.set(id, Date.now());
@@ -182,7 +184,7 @@
       if (!ok) return;
     }
     if (state.config.selectedVersion !== id) A.setConfig({ selectedVersion: id });
-    if (state.page !== 'home' && !A.simple.on()) go('home');
+    if (state.page !== 'home' && state.page !== 'multiplayer' && state.page !== 'servers' && !A.simple.on()) go('home'); // 从联机页、服务端页启动留在原地（要看房间码、服务端控制台）
     const onHome = state.page === 'home';
     // 配置里或全局指定的 Java 不合适时先问一下
     if (!(await A.javaCheck.beforeLaunch(id))) return;
@@ -195,7 +197,8 @@
     if (A.simple.on() && !onHome) A.toast({ level: 'info', text: `正在准备启动 ${A.nm(id)}，进度在顶栏「运行中的任务」（闪电图标）里`, duration: 3500, noLog: true });
     A.dismissToasts(`launch:${id}`);
     try {
-      const game = await api('launch:start', id, { skinClose });
+      // p2pHost：一键联机开房间（离线玩家能进）；join：加入房间后直接进（本机转发的地址）
+      const game = await api('launch:start', id, { skinClose, p2pHost, join });
       state.games.set(game.id, game);
       A.emit('games');
       A.toast({ level: 'ok', title: '游戏已启动', scope: `game:${game.id}`, text: `${A.nm(id)} · Java ${game.java.major} · ${A.fmtMem(game.memory.max)}`, actions: [{ label: '查看日志', onClick: () => A.logs.open(game.id) }] });
@@ -285,6 +288,40 @@
     // 主进程自己改了设置（移除 / 卸载默认的 Java 等）（1.10.8）
     A.listen('config:changed', A.adoptConfig);
     for (const n of await api('app:dataNotices').catch(() => [])) dataNotice(n);
+
+    // 启动器自身崩溃与上次意外退出提示；同时接住未捕获的界面脚本报错写进启动器崩溃报告
+    const crashNotice = (c) => {
+      if (!c) return;
+      A.toast({
+        level: c.kind === 'unexpected-exit' ? 'warn' : 'crit',
+        title: c.title || '启动器异常',
+        text: c.summary || '已在日志中心保存崩溃报告，导出时会自动隐藏敏感信息',
+        sticky: true,
+        actions: [
+          { label: '查看报告', onClick: () => go('logs', { tab: 'launcher', open: c.id }) },
+          { label: '反馈问题', onClick: () => api('logs:openIssue', 'crash').catch(() => {}) },
+        ],
+      });
+    };
+    A.listen('app:crash', crashNotice);
+    for (const c of await api('logs:appNotices').catch(() => [])) crashNotice(c);
+    const reportUiErr = (payload) => api('logs:reportError', payload).catch(() => {});
+    window.onerror = (msg, src, line, col, err) => {
+      const text = (err && err.message) || String(msg || '');
+      if (text && !/ResizeObserver loop/i.test(text)) {
+        reportUiErr({ message: text, where: src ? `${src}:${line || 0}:${col || 0}` : '', stack: err && err.stack ? String(err.stack) : '' });
+      }
+      return false;
+    };
+    window.onunhandledrejection = (ev) => {
+      const r = ev && ev.reason;
+      if (r && r.cancelled) return false;
+      const text = r instanceof Error ? r.message : String(r || '');
+      if (text && !/ResizeObserver loop/i.test(text)) {
+        reportUiErr({ message: text, stack: r && r.stack ? String(r.stack) : '', unhandledRejection: true });
+      }
+      return false;
+    };
 
     renderNav();
     renderSideAccount();

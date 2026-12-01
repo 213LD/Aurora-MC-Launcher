@@ -38,7 +38,7 @@ Aurora MC Launcher 由 213LD 一个人维护。启动器碰的是玩家的账户
 
 ### 账户和令牌
 
-- 微软和 Xbox 的令牌、Minecraft 的访问令牌、外置登录（Yggdrasil、authlib-injector）的令牌，不写进日志、报错、任务记录、崩溃报告、导出的文件和界面；导出日志走 `core/logredact.js` 脱敏（1.3.x 起有这个模块）。
+- 微软和 Xbox 的令牌、Minecraft 的访问令牌、外置登录（Yggdrasil、authlib-injector）的令牌，不写进日志、报错、任务记录、崩溃报告、导出的文件和界面；导出日志走 `core/logredact.js` 脱敏。
 - 令牌落盘只用 `src/main/core/auth/accounts.js` 里的 `enc()` 和 `dec()`（系统能加密时用系统加密）。
 - 令牌只发给发出它的服务：微软和 Xbox 的登录服务、Minecraft 服务，或者玩家自己选的认证服务器。外置登录的密码只发给那台认证服务器，不保存。
 - 改到账户的 PR，在描述里写清楚令牌经过了哪些函数、发到了哪些地址。

@@ -143,9 +143,10 @@ function start() {
   if (starting) return starting;
   starting = new Promise((resolve, reject) => {
     // 密钥在后台生成（rc9）：以前用同步的，启动游戏时主进程卡几百毫秒，界面跟着顿一下
-    crypto.generateKeyPair('rsa', { modulusLength: 2048 }, (err, pair) => {
+    // 回调是 (err, publicKey, privateKey) 三个参数（以前当成一个 pair 对象，公钥是 undefined，皮肤服务一直起不来）
+    crypto.generateKeyPair('rsa', { modulusLength: 2048 }, (err, publicKey, privateKey) => {
       if (err) { starting = null; reject(err); return; }
-      keys = pair;
+      keys = { publicKey, privateKey };
       const s = http.createServer((req, res) => {
         route(req, res).catch((e) => { try { send(res, 500, { error: e.message }); } catch { /* 已断开 */ } });
       });

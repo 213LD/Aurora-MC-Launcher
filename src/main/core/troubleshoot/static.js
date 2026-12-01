@@ -20,28 +20,27 @@ function buildIndex(list, loader) {
   return providers;
 }
 
-async function staticCheck(versionId) {
-  const { mods: all, info } = await mods.listMods(versionId);
-  const loader = info.loader && info.loader.type;
-  const mc = info.mcVersion;
-  const enabled = all.filter((m) => m.enabled);
+/**
+ * 只看一堆 Mod 本身的问题：加载器不对、重复、缺前置、前置版本不对、声明的不兼容、已知冲突、MC 版本不符。
+ * 游戏配置的一键修复和服务端的一键排查都用它。返回 { issues, valid }（valid：加载器对得上的）
+ */
+function modIssues(enabled, loader, mc) {
   const issues = [];
   const push = (i) => issues.push({ id: `${i.type}:${issues.length}`, ...i });
-
-  if (!loader) {
-    if (enabled.length) push({ severity: 'crit', type: 'no-loader', title: '该版本没有安装 Mod 加载器', detail: `mods 文件夹中有 ${enabled.length} 个 Mod，但原版游戏不会加载它们`, fix: { kind: 'install-loader' } });
-    return { loader, mc, issues, count: enabled.length };
-  }
-
   const providers = buildIndex(enabled, loader);
   const okLoaders = compatibleLoaders(loader, mc);
 
-  // 加载器不匹配
-  const wrongLoader = enabled.filter((m) => m.loaders && m.loaders.length && !m.loaders.some((l) => okLoaders.includes(l)));
+  // 加载器不匹配（合并 Modrinth 文件标注的 loaders，避免多加载器统一 jar 被只带顶层 fabric.mod.json 的误判）
+  const loadersOf = (m) => [...new Set([...(m.loaders || []), ...((m.modrinth && Array.isArray(m.modrinth.loaders)) ? m.modrinth.loaders : [])])];
+  const wrongLoader = enabled.filter((m) => {
+    const ls = loadersOf(m);
+    return ls.length && !ls.some((l) => okLoaders.includes(l));
+  });
   for (const m of wrongLoader) {
+    const ls = loadersOf(m);
     push({
       severity: 'crit', type: 'loader', title: `${nm(modLabel(m))} 不适用于 ${LOADER_NAMES[loader]}`,
-      detail: `这是一个 ${m.loaders.map((l) => LOADER_NAMES[l] || l).join(' / ')} Mod，在当前加载器上无法运行`,
+      detail: `这是一个 ${ls.map((l) => LOADER_NAMES[l] || l).join(' / ')} Mod，在当前加载器上无法运行`,
       files: [m.path], fix: { kind: 'disable', files: [m.path] },
     });
   }
@@ -141,13 +140,6 @@ async function staticCheck(versionId) {
     push({ severity: 'warn', type: 'missing-dep', title: t('notice.indiumTitle'), detail: t('notice.indiumStatic', { names: nmJoin(needIndium.slice(0, 3).map(modLabel)) }), modId: 'indium', fix: { kind: 'install-dep', modId: 'indium' } });
   }
 
-  // Mod 声明要的 Java 比这个配置会用的高：启动时一定崩溃，提前给「用 Java N 再测一次」
-  try {
-    const req = versions.requiredJava(await versions.resolveVersion(versionId));
-    const { java } = await javaMgr.peekForVersion(req, config.getVersionSettings(versionId));
-    for (const i of javafit.fromMeta(valid, loader, java, req)) push(i);
-  } catch { /* 版本文件不完整时跳过 */ }
-
   // Minecraft 版本不符
   for (const m of valid) {
     const s = sec.get(m);
@@ -160,9 +152,35 @@ async function staticCheck(versionId) {
     }
   }
 
+  return { issues, valid };
+}
+
+async function staticCheck(versionId) {
+  const { mods: all, info } = await mods.listMods(versionId);
+  const loader = info.loader && info.loader.type;
+  const mc = info.mcVersion;
+  const enabled = all.filter((m) => m.enabled);
+  const issues = [];
+  const push = (i) => issues.push({ id: `${i.type}:${issues.length}`, ...i });
+
+  if (!loader) {
+    if (enabled.length) push({ severity: 'crit', type: 'no-loader', title: '该版本没有安装 Mod 加载器', detail: `mods 文件夹中有 ${enabled.length} 个 Mod，但原版游戏不会加载它们`, fix: { kind: 'install-loader' } });
+    return { loader, mc, issues, count: enabled.length };
+  }
+
+  const { issues: found, valid } = modIssues(enabled, loader, mc);
+  for (const i of found) push(i);
+
+  // Mod 声明要的 Java 比这个配置会用的高：启动时一定崩溃，提前给「用 Java N 再测一次」
+  try {
+    const req = versions.requiredJava(await versions.resolveVersion(versionId));
+    const { java } = await javaMgr.peekForVersion(req, config.getVersionSettings(versionId));
+    for (const i of javafit.fromMeta(valid, loader, java, req)) push(i);
+  } catch { /* 版本文件不完整时跳过 */ }
+
   const order = { crit: 0, warn: 1, info: 2 };
   issues.sort((x, y) => order[x.severity] - order[y.severity]);
   return { loader, mc, issues, count: enabled.length };
 }
 
-module.exports = { buildIndex, staticCheck };
+module.exports = { buildIndex, staticCheck, modIssues };

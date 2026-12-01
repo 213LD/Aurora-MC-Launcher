@@ -84,7 +84,7 @@
         search, autoBtn,
         h('button.btn.ghost.sm.icon', { 'data-tip': '在日志中心查看（以前的日志也在那里）', onclick: () => { const g = state.games.get(current); close(); A.go('logs', g && g.logId ? { open: g.logId } : undefined); } }, icon('list', 16)),
         h('button.btn.ghost.sm.icon', { 'data-tip': '复制全部', onclick: () => A.copy(text()) }, icon('copy', 16)),
-        h('button.btn.ghost.sm.icon', { 'data-tip': '导出日志', onclick: async () => { const p = await api('dialog:save', '导出日志', `aurora-log-${Date.now()}.txt`, text()); if (p) A.toast({ level: 'ok', text: `已保存到 ${p}` }); } }, icon('save', 16)),
+        h('button.btn.ghost.sm.icon', { 'data-tip': '导出日志', onclick: async () => { const p = await api('logs:exportText', text(), `aurora-log-${Date.now()}.txt`).catch((e) => { A.errorToast('导出失败', e); return null; }); if (p) A.toast({ level: 'ok', text: `已保存到 ${p}（已自动隐藏登录令牌）` }); } }, icon('save', 16)),
         h('button.btn.ghost.sm.icon', { 'data-tip': '打开日志文件夹', onclick: () => { const g = state.games.get(current); if (g) api('shell:open', `${g.gameDir}\\logs`).catch((e) => A.errorToast('无法打开', e)); } }, icon('folder', 16)),
         kill,
         h('button.btn.ghost.sm.icon', { 'data-tip': '关闭', onclick: close }, icon('chevronDown', 18))),
@@ -178,6 +178,7 @@
       body,
       actions: [
         crash.reportPath ? { label: '打开崩溃报告', kind: 'ghost', left: true, icon: 'file', onClick: () => { api('shell:open', crash.reportPath); return false; } } : null,
+        { label: '反馈问题', kind: 'ghost', left: true, icon: 'external', onClick: () => { api('logs:openIssue', 'crash').catch((e) => A.errorToast('打不开反馈页面', e)); return false; } },
         ver && ver.loader ? { label: A.t('term.debug'), kind: '', icon: 'wrench', onClick: () => { A.debugDialog(ver); } } : null,
         { label: '查看日志', kind: '', icon: 'terminal', onClick: () => { open(g.id); } },
         { label: '知道了', kind: 'primary' },

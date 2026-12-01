@@ -17,6 +17,7 @@
     { name: 'Mod 中文名、中文 / 缩写搜索', like: 'PCL2、HMCL', rel: 'idea', note: '受 PCL2 的 Mod 中文名翻译和搜索、HMCL 内置的 Mod 对照表启发。本地对照表是本项目自己整理的，没有复制它们的数据文件；查不到时可以选择从 MC 百科读取' },
     { name: '皮肤管理和 3D 皮肤预览', like: 'HMCL、PCL2', rel: 'own', note: '3D 预览用 CSS 3D 自己实现' },
     { name: '崩溃分析、一键 Debug、一键修复', like: 'PCL2、HMCL', rel: 'own', note: '日志规则、二分排查、测试启动和硬件检测是自己写的。规则匹配的是游戏、Java 和加载器自己输出的报错原文，所以有些关键字和 HMCL、PCL2 的规则相同（例如 Pixel format not accelerated）' },
+    { name: '崩溃原因里 JVM 崩溃、磁盘满、文件被占用等几条规则', like: 'Axolotl', rel: 'idea', note: '要补哪几种原因，参考了 Axolotl 的 issue #244 列的清单（那份清单出自 Crash Assistant 这个 Mod）。规则是照公开 issue 里的真实日志自己写的，没有复制它们的规则和文字' },
     { name: '版本隔离 / 每个配置一套存档和设置', like: 'PCL2、HMCL、Prism Launcher', rel: 'own', note: '「共享」和「测试副本」两种方式是本项目的做法' },
     { name: '整合包安装和导出（Modrinth / CurseForge）', like: 'HMCL、PCL2、Prism Launcher', rel: 'own', note: '按 Modrinth、CurseForge 公开的整合包格式实现' },
     { name: 'Forge / NeoForge 自动安装', like: 'HMCL、PCL2', rel: 'own', note: '按官方安装程序的格式，在后台运行它的处理步骤' },
@@ -27,6 +28,8 @@
     { name: '按电脑内存和有没有 Mod 自动分配内存', like: 'HMCL、PCL2', rel: 'own', note: '' },
     { name: '按文件哈希在 Modrinth 上认出 Mod、检查更新', like: 'HMCL、Prism Launcher', rel: 'own', note: '用 Modrinth 公开的 API' },
     { name: '启动后直接进服务器', like: 'HMCL、PCL2', rel: 'own', note: '用游戏自带的启动参数' },
+    { name: '一键联机（房间码）', like: 'HMCL（陶瓦联机）、PCL 社区版（联机大厅）', rel: 'own', note: '按公开的 Scaffolding 联机协议自己实现，组网用 EasyTier。为了和 HMCL 的陶瓦联机互通，EasyTier 的参数和默认公共节点对照过陶瓦联机公开的源码（PCL 社区版的联机大厅用的是它自己的房间码，不互通）；代码是自己写的，没有沿用' },
+    { name: '一键生成服务端、服务端控制台', like: 'MCSManager、各家开服器', rel: 'own', note: '服务端程序都从官方渠道下载；控制台、崩溃原因、Mod 同步是自己写的' },
     { name: '完成隐藏彩蛋后，主页名字旁边出现一个标记', like: "Five Nights at Freddy's（FNAF）", rel: 'idea', note: '创意来自 FNAF：通关后标题画面会出现星星。具体是什么标记、怎么出现，留给玩家自己发现' },
   ];
 
@@ -46,6 +49,9 @@
     { name: 'MC 百科（mcmod.cn）', use: 'Mod 中文名和中文介绍。实验性功能，默认关闭；读取的是公开网页，频率很低并且有缓存；不是官方合作',
       concept: '概念演示：设想从 MC 百科读取 Mod 的中文名、简介和评价。公开版不包含这部分代码，不会访问 MC 百科' },
     { name: 'LittleSkin', use: '按名字导入皮肤' },
+    { name: 'EasyTier（GitHub、Gitee 官方发布页）', use: '一键联机组件下载' },
+    { name: 'EasyTier 社区公共节点', use: '一键联机时帮房主和朋友找到对方（游戏数据走两边的直连）' },
+    { name: 'PaperMC、PurpurMC、MohistMC、Arclight（GitHub）', use: '对应服务端程序的版本信息和下载' },
   ];
 
   // 第三方作品（随启动器分发的，和运行时才下载 / 读取的）
@@ -54,6 +60,8 @@
     { name: 'Lucide 图标', license: 'ISC（其中源自 Feather 的图标为 MIT）', use: '界面上的线条图标大多取自或仿照 Lucide', text: 'lucide' },
     { name: 'Fusion Pixel Font 缝合像素字体（TakWolf）', license: 'SIL Open Font License 1.1', use: '「像素原版」界面风格的字体', file: 'fonts/OFL-fusion-pixel.txt' },
     { name: 'authlib-injector（yushijinhun）', license: 'AGPL-3.0，附 authlib-injector 例外', use: '不随启动器分发：用离线皮肤时从官方或 BMCLAPI 下载，作为 Java Agent 加载进游戏（属于许可证的例外情形）' },
+    { name: 'EasyTier', license: 'LGPL-3.0', use: '不随启动器分发：第一次用一键联机时从官方发布页下载，作为独立程序运行（不链接）。源码：https://github.com/EasyTier/EasyTier' },
+    { name: 'Scaffolding 联机协议', license: '公开协议', use: '一键联机的房间码和信令格式（和陶瓦联机互通），https://github.com/Scaffolding-MC/Scaffolding-MC' },
     { name: 'CustomSkinLoader', license: 'GPL-3.0', use: '不分发、不包含它的代码；装了它时，启动器按它的本地皮肤文件格式写入皮肤' },
     { name: 'Minecraft 默认皮肤', license: 'Mojang', use: '不随启动器分发，从本机已经安装的游戏文件里读取' },
     { name: '终末之诗（The End Poem，Julian Gough）', license: 'CC0（作者 2022 年放弃版权）', use: '终极彩蛋结尾播放。优先从本机已经安装的游戏里读；没装游戏时用启动器自带的英文原文。中文翻译是本项目自己写的' },

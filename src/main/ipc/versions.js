@@ -50,6 +50,8 @@ function register() {
     }, (err) => {
       send('versions:changed');
       if (!err) send('notify', { level: 'ok', title: '安装完成', text: `${nm(name)} 已安装，可以开始游戏了`, version: name, autoDebug: !!(opts.autoDebug && opts.loader) });
+      // 新建配置时勾了「同时生成服务端」：配置装好后接着建对应的服务端（另一个任务）
+      if (!err && opts.withServer) require('./serverafter').createServerFor(name, { mc: opts.mc, loader: opts.loader, kind: opts.loader && opts.loader.type ? opts.loader.type : 'vanilla', want: opts.withServer });
     });
   });
   handle('versions:complete', (id) => startTask(`补全 ${nm(id)}`, { kind: 'complete', lock: id, meta: { name: id }, doneText: '文件完整', failTitle: `补全 ${nm(id)} 失败` }, (task) => versions.completeVersion(id, task, { verify: 'hash' }), (err) => {
@@ -137,4 +139,5 @@ function loaderName(t) {
   return { fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' }[t] || t;
 }
 
+/** 按刚装好的游戏配置建服务端（新建配置时勾了「同时生成服务端」）：游戏版本和加载器跟着配置走，能放的 Mod 自己挑 */
 module.exports = register;

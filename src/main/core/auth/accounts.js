@@ -191,10 +191,10 @@ const hostOf = (u) => { try { return new URL(u).host; } catch { return 'ygg'; } 
  * 外置登录：server 是玩家填的地址（或预设的 LittleSkin），密码只用这一次、不保存。
  * 账号下有多个角色、又没指定 profileId 时返回 { pick: [{ id, name }] }，让界面问玩家选哪个后带着 profileId 再调一次
  */
-async function yggLogin({ server, username, password, profileId } = {}) {
+async function yggLogin({ server, username, password, profileId, allowHttp } = {}) {
   load();
   if (!username || !password) throw new Error('请填写用户名（邮箱）和密码');
-  const srv = await ygg.resolve(server);
+  const srv = await ygg.resolve(server, { allowHttp: allowHttp === true });
   const ct = config.get().clientToken;
   const auth = await ygg.authenticate(srv.root, username.trim(), password, ct);
   if (!auth.profiles.length) throw new Error(`这个账号在 ${nm(srv.name)} 上还没有角色，先去它的网站上创建一个`);
@@ -208,7 +208,7 @@ async function yggLogin({ server, username, password, profileId } = {}) {
   let acc = state.accounts.find((a) => a.id === id);
   if (!acc) { acc = { id, type: 'yggdrasil', addedAt: Date.now() }; state.accounts.push(acc); }
   Object.assign(acc, {
-    name: prof.name, uuid: prof.id, server: { root: srv.root, name: srv.name, homepage: srv.homepage },
+    name: prof.name, uuid: prof.id, server: { root: srv.root, name: srv.name, homepage: srv.homepage, ...(srv.insecure ? { insecure: true } : {}) },
     accessToken: enc(token), skin: tex && tex.skin, cape: tex && tex.cape, needRelogin: false,
   });
   state.selected = id;
@@ -320,7 +320,8 @@ async function getLaunchAuth(id, onStep) {
     const token = await yggEnsure(acc, onStep);
     onStep('准备 authlib-injector…');
     const jar = await require('../authlib').ensure(null);
-    const srv = await ygg.resolve(acc.server.root).catch(() => null);
+    // 玩家添加时确认过的外网 http 服务器（insecure）启动时不再问
+    const srv = await ygg.resolve(acc.server.root, { allowHttp: !!acc.server.insecure }).catch(() => null);
     const jvmPre = [`-javaagent:${jar}=${acc.server.root}`];
     if (srv) jvmPre.push(`-Dauthlibinjector.yggdrasil.prefetched=${srv.prefetched}`);
     return { type: 'yggdrasil', name: acc.name, uuid: acc.uuid, accessToken: token, xuid: '0', userType: 'mojang', jvmPre };

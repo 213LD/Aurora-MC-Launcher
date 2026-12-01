@@ -6,9 +6,9 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const NAMESPACES = ['win', 'app', 'sys', 'mirror', 'config', 'versions', 'loaders', 'java', 'accounts', 'launch', 'games', 'tasks', 'mods', 'news', 'shell', 'dialog',
-  'profiles', 'modpack', 'planner', 'troubleshoot', 'isolation', 'vanillaplus', 'location', 'curseforge', 'place', 'repair', 'reset', 'backup', 'skins', 'mcmod', 'components', 'cache', 'migrate', 'gamesync', 'debug', 'logs'];
+  'profiles', 'modpack', 'planner', 'troubleshoot', 'isolation', 'vanillaplus', 'location', 'curseforge', 'place', 'repair', 'reset', 'backup', 'skins', 'mcmod', 'components', 'cache', 'migrate', 'gamesync', 'debug', 'logs', 'p2p', 'servers'];
 const EVENTS = ['task:update', 'task:cleared', 'game:log', 'game:state', 'game:exit', 'versions:changed', 'java:changed', 'accounts:changed',
-  'accounts:msStep', 'mods:changed', 'notify', 'ui:showLog', 'win:maximized', 'troubleshoot:round', 'debug:step', 'curseforge:manual', 'troubleshoot:ask', 'troubleshoot:askClosed', 'data:notice', 'config:changed'];
+  'accounts:msStep', 'mods:changed', 'notify', 'ui:showLog', 'win:maximized', 'troubleshoot:round', 'debug:step', 'curseforge:manual', 'troubleshoot:ask', 'troubleshoot:askClosed', 'data:notice', 'config:changed', 'p2p:state', 'server:state', 'server:log', 'server:exit', 'server:list', 'server:bisect', 'app:crash'];
 
 contextBridge.exposeInMainWorld('aurora', {
   async call(channel, ...args) {

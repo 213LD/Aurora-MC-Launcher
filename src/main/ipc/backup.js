@@ -28,6 +28,9 @@ function register() {
   handle('backup:usage', () => backup.usage());
   handle('backup:clean', (opts) => backup.clean(opts));
   handle('backup:prune', () => backup.prune());
+  handle('backup:allUsage', () => require('../core/server/serverbackup').allUsage());
+  handle('backup:pruneAll', () => require('../core/server/serverbackup').pruneGlobalTotal());
+  handle('backup:cleanServer', (opts) => require('../core/server/serverbackup').cleanServers(opts || {}));
   // 「打开存档文件夹」用：这个配置的存档文件夹，还没玩过、文件夹不存在时先建出来（rc12 按钮走查发现：以前报「路径不存在」）
   handle('backup:savesDir', async (id) => { const d = (await backup.worlds(id)).savesDir; await fsp.mkdir(d, { recursive: true }); return d; });
   handle('backup:dir', async (id) => { const d = id ? backup.dirOf(id) : backup.root(); await fsp.mkdir(d, { recursive: true }); return d; });

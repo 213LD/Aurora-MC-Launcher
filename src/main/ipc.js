@@ -18,6 +18,8 @@ const MODULES = [
   require('./ipc/troubleshoot'),
   require('./ipc/migrate'),
   require('./ipc/planner'),
+  require('./ipc/p2p'),
+  require('./ipc/servers'),
 ];
 
 function register(winGetter) {

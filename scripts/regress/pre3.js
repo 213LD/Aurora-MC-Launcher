@@ -135,6 +135,20 @@ const SCENARIOS = {
     check('7-9', '第一次走正常流程（假配置没有 jar，报缺文件）', !a.ok && !(a.reason && a.reason.code === 'ALREADY_LAUNCHING'), String(a.error).slice(0, 80));
     const c = await bus.call('launch:start', 'GuardP', {});
     check('7-9', '结束后可以再启动，没有一直占着', !(c.reason && c.reason.code === 'ALREADY_LAUNCHING'), String(c.error).slice(0, 80));
+    // 路径里有系统代码页表示不了的字符：下载 Java、补全文件之前就说清楚。emoji 在每个代码页里都没有；系统是 UTF-8 或查不到代码页的电脑上不拦
+    const blocks = core('procenc').unencodable('😀').length > 0;
+    const enc = (r) => !!(r.reason && r.reason.code === 'PATH_ENCODING');
+    check('acp', '普通名字的配置不受影响', !enc(a) && !enc(c), a.reason);
+    await H.fakeVersion('Emoji😀Pack');
+    const e = await bus.call('launch:start', 'Emoji😀Pack', {});
+    check('acp', `配置名带 emoji：${blocks ? '启动前报 PATH_ENCODING，说出是哪个字符、要改名' : '这台电脑的代码页拿不准，不拦'}`, blocks ? !e.ok && enc(e) && /😀/.test(e.error) && /代码页 \d+/.test(e.error) && /改个名字/.test(e.error) : !enc(e), e.error);
+    const config = core('config');
+    config.setVersionSettings('GuardP', { customGameDir: path.join(game, '别处😀', '.minecraft') });
+    const f = await bus.call('launch:start', 'GuardP', {});
+    check('acp', `引用的游戏目录上级带 emoji：${blocks ? '报 PATH_ENCODING，给出路径' : '不拦'}`, blocks ? !f.ok && enc(f) && f.error.includes(path.join(game, '别处😀')) && !/配置名/.test(f.error) : !enc(f), f.error);
+    config.setVersionSettings('GuardP', { customGameDir: path.join(game, 'elsewhere', '实例😀') });
+    const g = await bus.call('launch:start', 'GuardP', {});
+    check('acp', '引用的游戏目录只有最后一段带 emoji：拿不准，不拦', !enc(g), g.error);
   },
 
   // ── 拆 ipc.js：接口一个都不能少，preload 白名单都放行 ──

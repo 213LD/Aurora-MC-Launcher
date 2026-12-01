@@ -517,18 +517,27 @@
       loadZh(st.catalog.features.flatMap((f) => f.options), render);
     }
 
+    function vpTip(f, o) {
+      return [
+        `${f.name}${o ? ` · ${withZh(o)}` : ''}`,
+        f.desc || '',
+        o && o.note ? o.note : '',
+        o ? [o.with && o.with.length ? `附带 ${o.with.join('、')}` : '', o.downloads ? `${A.fmtNum(o.downloads)} 下载` : ''].filter(Boolean).join(' · ') : '',
+      ].filter(Boolean).join('\n');
+    }
+
     function featureRow(f) {
       const on = !!st.choices[f.id];
       const avail = f.options.filter((o) => o.available);
       const cur = avail.find((o) => o.id === st.choices[f.id]) || avail[0];
       return h('div', { class: `vp-row ${f.available ? '' : 'na'} ${on ? 'on' : ''}` },
         h('label.vp-check', h('input', { type: 'checkbox', checked: on, disabled: !f.available, onchange: (e) => { if (e.target.checked) st.choices[f.id] = cur.id; else delete st.choices[f.id]; render(); } })),
-        h('div.vp-body',
+        h('div.vp-body', { 'data-tip': vpTip(f, cur) },
           h('div.vp-name', f.name, !f.available ? h('span.badge', '此版本暂无') : null),
           h('div.vp-desc', f.desc)),
         f.available ? (avail.length > 1
-          ? A.select({ options: avail.map((o) => ({ value: o.id, label: withZh(o), sub: [o.note, o.with.length ? `附带 ${o.with.join('、')}` : '', `${A.fmtNum(o.downloads)} 下载`].filter(Boolean).join(' · '), img: o.icon })), value: cur.id, small: true, width: 210, menuWidth: 340, onChange: (val) => { st.choices[f.id] = val; if (!on) render(); } })
-          : h('span.vp-one', cur.icon ? h('img', { src: cur.icon }) : null, withZh(cur))) : null);
+          ? A.select({ options: avail.map((o) => ({ value: o.id, label: withZh(o), sub: [o.note, o.with.length ? `附带 ${o.with.join('、')}` : '', `${A.fmtNum(o.downloads)} 下载`].filter(Boolean).join(' · '), tip: vpTip(f, o), img: o.icon })), value: cur.id, small: true, width: 210, menuWidth: 340, onChange: (val) => { st.choices[f.id] = val; if (!on) render(); } })
+          : h('span.vp-one', { 'data-tip': vpTip(f, cur) }, cur.icon ? h('img', { src: cur.icon }) : null, withZh(cur))) : null);
     }
 
     function render() {
@@ -559,7 +568,8 @@
                 h('img', { src: s.gallery || s.icon || A.blockImage('diamond', 64), loading: 'lazy' }),
                 h('div.vs-name', A.nm(s.title)), sel ? h('span.vs-check', icon('check', 12, 3)) : null);
             }))) : null,
-        !st.loading ? h('div.vp-group', h('div.vp-gh', h('b', '额外 Mod'), h('span.faint', '想再加点自己喜欢的？')), extras.el) : null);
+        !st.loading ? h('div.vp-group', h('div.vp-gh', h('b', '额外 Mod'), h('span.faint', '想再加点自己喜欢的？')), extras.el) : null,
+        !st.loading && feats.length ? A.noSponsor('默认勾上的功能和每一类默认选的 Mod ') : null);
       extras.setTarget(mc, st.loader);
     }
 

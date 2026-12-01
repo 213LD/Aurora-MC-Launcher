@@ -156,17 +156,31 @@ async function sweepTemp(dir, maxAge, out, re = TMP_FILE) {
  * 启动时记一笔，正常退出时擦掉。下次启动看到这个标记，就是上次没有正常退出（崩溃、断电、被杀）。
  * 只有这时才值得在开窗口之前收拾：配置很多时全扫一遍要读每个版本文件，不能让每次启动都等这个
  */
+let prevDirty = null;
+
 function markRunning() {
   const flag = path.join(paths.dataDir(), '.aurora-running');
   let dirty = false;
+  prevDirty = null;
   try {
     dirty = fs.existsSync(flag);
+    if (dirty) {
+      let prevPid = null;
+      let prevAt = null;
+      try {
+        prevPid = Number(fs.readFileSync(flag, 'utf8').trim()) || null;
+        prevAt = Math.round(fs.statSync(flag).mtimeMs) || null;
+      } catch { /* ignore */ }
+      prevDirty = { prevPid, prevAt };
+    }
     fs.mkdirSync(path.dirname(flag), { recursive: true });
     fs.writeFileSync(flag, String(process.pid));
   } catch { /* 记不了就当正常 */ }
   shutdown.onQuit(() => fsp.rm(flag, { force: true }).catch(() => {}));
   return dirty;
 }
+
+function lastDirtyInfo() { return prevDirty; }
 
 /** maxAge：比这新的半成品可能是别的启动器正在做的，不删 */
 async function run({ maxAge = 10 * ONE_MINUTE } = {}) {
@@ -194,4 +208,4 @@ async function run({ maxAge = 10 * ONE_MINUTE } = {}) {
   return out;
 }
 
-module.exports = { run, markRunning, INSTALLING, halfPacks, resolveHalfPack, installingHere };
+module.exports = { run, markRunning, lastDirtyInfo, INSTALLING, halfPacks, resolveHalfPack, installingHere };

@@ -34,7 +34,7 @@ body:
     id: game
     attributes:
       label: 游戏版本和加载器（若是启动器自身崩溃可填「无」） / Game version and mod loader (or "None" if launcher crash)
-      description: 整合包请写整合包的名字和版本；启动器自己崩溃的写「启动器崩溃」。 / For a modpack, give its name and version; if the launcher itself crashed, write "Launcher crash".
+      description: 整合包请写整合包的名字和版本；启动器自身在日志中心「启动器」页签有报告的话写「启动器崩溃」。 / For a modpack, give its name and version; if it is a launcher crash from the Launcher tab, write "Launcher crash".
       placeholder: 例如 1.20.1 + Forge 47.2.0，或者「原版 1.21.4」
     validations:
       required: true
@@ -100,15 +100,15 @@ body:
     attributes:
       label: 这一局的日志或崩溃报告 / Session log or crash report
       description: |
-        1. 点启动器左边的「日志中心」，选出问题的那一局（1.3.x 起顶部有「客户端 / 服务端 / 启动器」页签，启动器自己的崩溃报告在「启动器」页签）。
-        2. 日志上方有一排按钮，点鼠标放上去显示「导出整份日志」（或启动器页签里的「导出崩溃报告」）的那个，存成一个 .log 文件。1.3.x 起从日志中心导出时会自动隐藏登录令牌等常见敏感信息；**1.2.2 及以前不会**，发送前请打开文件搜一下 `accessToken` 和 `token`，有的话把后面那串值删掉。
+        1. 点启动器左边的「日志中心」，在顶部切换「客户端 / 服务端 / 启动器」页签，选出问题的那一局或崩溃报告。
+        2. 日志上方有一排按钮，点鼠标放上去显示「导出整份日志」（或启动器页签里的「导出崩溃报告」）的那个，存成一个 .log 文件。**从日志中心导出时启动器会自动隐藏登录令牌等常见敏感信息**，但仍请发送前顺眼检查一遍内容。
         3. 把文件拖进下面的框，或者点一下框再选它。请传整份文件，不要只截最后几行。
 
         左边没有「日志中心」：简洁模式开着，先到「设置 → 常规」里关掉。
         日志中心里没有这一局：游戏还没开始就报错了，传一张报错的截图。
         **不要直接上传**游戏目录里原始的 `hs_err_pid` 开头文件（内含完整命令行）和数据目录里的 `accounts.json`。
 
-        English: Open Log Center in the sidebar, and select the session (from 1.3.x there are "Client", "Server" and "Launcher" tabs at the top; launcher crash reports are under "Launcher"). Above the log, click "Export the whole log" (or "Export crash report"). From 1.3.x, exporting from Log Center redacts common sign-in tokens; 1.2.2 and earlier do not, so search the file for `accessToken` and `token` and delete the values before uploading. Drop the full .log file below. If Log Center is missing from the sidebar, turn off Simple mode in Settings → General. If the launch failed before starting, upload a screenshot of the error. Do NOT upload raw `hs_err_pid…` files (which contain the full launch command line) or `accounts.json` from the data folder.
+        English: Open Log Center in the sidebar, pick the "Client", "Server", or "Launcher" tab at the top, and select the session or crash report. Above the log, click "Export the whole log" (or "Export crash report"). The launcher automatically redacts common sign-in tokens when exporting from Log Center, though checking the file before uploading is still recommended. Drop the full .log file below. If Log Center is missing from the sidebar, turn off Simple mode in Settings → General. If the launch failed before starting, upload a screenshot of the error. Do NOT upload raw `hs_err_pid…` files (which contain the full launch command line) or `accounts.json` from the data folder.
     validations:
       required: true
       accept: '.log,.txt,.zip,.png,.jpg,.jpeg'

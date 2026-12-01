@@ -7,10 +7,11 @@
   const RECOMMENDED = 'java-runtime-delta';
   const MISMATCH = ['tooOld', 'tooNew', 'missing'];
 
-  /** 已安装的 Java 里有没有自动选择会用的（和主进程 java.pick 的 strict 规则一致：Java 8 的版本只用 Java 8） */
+  /** 已安装的 Java 里有没有自动选择会用的（开启自动下载时要求主版本正好匹配，关闭后才回落到更高版本；Java 8 除外） */
   function hasFor(major, javas = state.javas || []) {
     if (javas.some((j) => j.major === major)) return true;
-    return major > 8 && javas.some((j) => j.major > major);
+    const autoDl = (state.config.java || {}).autoDownload !== false;
+    return !autoDl && major > 8 && javas.some((j) => j.major > major);
   }
 
   /** 这个配置是不是自动选择 Java（配置里没指定，全局也是自动） */

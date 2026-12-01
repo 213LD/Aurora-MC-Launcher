@@ -61,6 +61,7 @@ function sanitizeConfig(cfg) {
   const c = JSON.parse(JSON.stringify(cfg || {}));
   for (const k of LOCAL_KEYS) delete c[k];
   if (c.curseforge) delete c.curseforge.apiKey;
+  if (c.translate) delete c.translate.keys; // 翻译服务的密钥只留在这台电脑
   if (c.java && c.java.selected && c.java.selected !== 'auto') c.java.selected = 'auto'; // Java 路径只在原电脑有效
   if (c.background) delete c.background.image; // 背景图片单独打包
   return c;

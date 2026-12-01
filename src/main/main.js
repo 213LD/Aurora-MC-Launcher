@@ -5,6 +5,7 @@ const { app, BrowserWindow, Menu, Tray, shell, nativeImage, screen, session } = 
 require('./engine/location').init();
 const config = require('./engine/config');
 const ipc = require('./ipc');
+const appcrash = require('./core/appcrash');
 // 程序图标：装着极光和一棵橡树的玻璃方块，各个大小分别画好打包在一个 ico 里（scripts/brand-icons.js）。窗口、任务栏、托盘都用它
 const ICON = path.join(__dirname, 'brand', 'icon.ico');
 const { isAppPage } = require('./engine/apppage');
@@ -39,6 +40,7 @@ try {
   config.load();
   if (config.get().perfMode) app.disableHardwareAcceleration();
 } catch { /* 读不到设置就照常启动 */ }
+appcrash.install({ send: ipc.send });
 
 function createWindow() {
   const icon = nativeImage.createFromPath(ICON);
@@ -95,6 +97,7 @@ function createWindow() {
     if (input.key === 'F5' && isDev) win.webContents.reload();
   });
   win.on('closed', () => { win = null; });
+  appcrash.attachWindow(win);
 }
 
 /** 无障碍「界面缩放」：整体放大网页，窗口最小尺寸跟着放大（不超过屏幕工作区） */
@@ -164,8 +167,14 @@ app.whenReady().then(async () => {
   if (primary) {
     const recover = require('./core/recover');
     const quiet = () => recover.run().catch((e) => console.warn('[recover]', e.message));
-    if (recover.markRunning()) await Promise.race([quiet(), new Promise((r) => { setTimeout(r, 1500); })]);
-    else setTimeout(quiet, 20000);
+    const dirty = recover.markRunning();
+    appcrash.onStartup(dirty, recover.lastDirtyInfo()).catch((e) => console.warn('[appcrash]', e.message));
+    if (dirty) await Promise.race([quiet(), new Promise((r) => { setTimeout(r, 1500); })]);
+    else setTimeout(() => {
+      quiet();
+      require('./core/modrevs').pruneAll().catch((e) => console.warn('[modrevs]', e.message));
+      require('./core/server/serverbackup').pruneGlobalTotal().catch((e) => console.warn('[serverbackup]', e.message));
+    }, 20000);
   }
   createWindow();
   createTray();

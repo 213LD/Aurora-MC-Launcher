@@ -258,8 +258,8 @@ function pick(javas, req, { strict = false } = {}) {
   const sorted = (arr) => arr.sort((a, b) => score(b) - score(a) || b.version.localeCompare(a.version, undefined, { numeric: true }));
   const exact = sorted(javas.filter((j) => j.major === req.major));
   if (exact.length) return exact[0];
-  // Java 8 时代的版本（尤其是 Forge / LaunchWrapper）在高版本 Java 上大多无法运行
-  if (req.major <= 8 && strict) return null;
+  // 自动选择优先找正好对应的主版本，没有时让外层先按版本下载，避免新 Java 跑老加载器报错；Java 8 始终严格匹配
+  if (strict || req.major <= 8) return null;
   const higher = javas.filter((j) => j.major > req.major);
   higher.sort((a, b) => a.major - b.major || score(b) - score(a));
   return higher[0] || null;

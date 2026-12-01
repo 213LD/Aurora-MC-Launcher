@@ -155,8 +155,13 @@
   }
 
   // ── Modal ──
-  // 对话框尺寸档位：sm 简单确认 / md 表单 / lg 选择与列表 / xl 复杂流程
-  const SIZES = { sm: 440, md: 560, lg: 720, xl: 880 };
+  // 对话框尺寸档位：sm 简单确认 / md 表单 / lg 选择与列表 / xl 复杂流程（大尺寸随启动器窗口宽度自适应）
+  const SIZES = {
+    sm: 440,
+    md: 560,
+    lg: 'clamp(720px, 66vw, 1080px)',
+    xl: 'clamp(880px, 78vw, 1220px)',
+  };
   const modalStack = [];
   let modalSeq = 0;
   const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([type=hidden]), textarea:not([disabled]), select, [tabindex]:not([tabindex="-1"])';
@@ -164,9 +169,10 @@
     let closed = false;
     const opener = document.activeElement;
     const titleId = `modal-title-${++modalSeq}`;
-    const w = SIZES[size] || width || SIZES.md;
+    const rawW = width !== undefined ? width : (SIZES[size] || SIZES.md);
+    const wStyle = typeof rawW === 'string' ? rawW : `${rawW}px`;
     const back = h('div.modal-back');
-    const box = h('div', { class: `modal ${className || ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': title ? titleId : null, tabindex: '-1', style: { width: `${w}px` } });
+    const box = h('div', { class: `modal ${className || ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': title ? titleId : null, tabindex: '-1', style: { width: wStyle } });
     const close = (result) => {
       if (closed) return;
       closed = true;
@@ -486,6 +492,8 @@
       const o = options.find((x) => x.value === cur);
       label.textContent = o ? o.label : placeholder;
       label.classList.toggle('faint', !o);
+      if (o && o.tip) btn.dataset.tip = o.tip;
+      else delete btn.dataset.tip;
     };
     btn.addEventListener('click', () => {
       if (btn.classList.contains('open')) { closePopover(); return; }
@@ -499,6 +507,7 @@
           if (o.head) { listEl.appendChild(h('div.menu-head', o.head)); continue; }
           listEl.appendChild(h('div', {
             class: `menu-item ${o.value === cur ? 'on' : ''}`, role: 'option', 'aria-selected': o.value === cur ? 'true' : 'false',
+            'data-tip': o.tip || null,
             onclick: () => { cur = o.value; render(); closePopover(); if (onChange) onChange(cur, o); },
           }, o.img ? h('img', { src: o.img }) : null, h('div.m-body', h('div.m-title', o.label), o.sub ? h('div.m-sub', o.sub) : null), o.value === cur ? icon('check', 16) : null));
         }
@@ -570,7 +579,7 @@
     const t = block ? block.el : (e.target.closest && e.target.closest('[data-tip]'));
     clearTimeout(tipTimer);
     if (tipEl) { tipEl.remove(); tipEl = null; }
-    if (!t) return;
+    if (!t || (!block && !t.dataset.tip)) return;
     tipTimer = setTimeout(() => {
       tipEl = h('div.tooltip', block ? block.tip : A.nm(t.dataset.tip)); // data-tip 已经翻好了，里面可能有名字，不再过一次翻译器
       document.body.appendChild(tipEl);
@@ -578,6 +587,7 @@
       const tr = tipEl.getBoundingClientRect();
       let top = r.top - tr.height - 8;
       if (top < 8) top = r.bottom + 8;
+      top = Math.max(8, Math.min(top, window.innerHeight - tr.height - 8));
       tipEl.style.top = `${top}px`;
       tipEl.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - tr.width / 2, window.innerWidth - tr.width - 8))}px`;
     }, 350);
@@ -601,7 +611,7 @@
   function drawer({ title, subtitle, img, body, width, onClose }) {
     const opener = document.activeElement;
     const back = h('div.drawer-back');
-    const panel = h('div.drawer', { role: 'dialog', 'aria-modal': 'true', 'aria-label': typeof title === 'string' ? title : null, tabindex: '-1', style: width ? { width: `${width}px` } : null },
+    const panel = h('div.drawer', { role: 'dialog', 'aria-modal': 'true', 'aria-label': typeof title === 'string' ? title : null, tabindex: '-1', style: width ? { width: typeof width === 'string' ? width : `${width}px` } : null },
       h('div.drawer-head', img ? h('img', { src: img }) : null,
         h('div', { style: { flex: 1, minWidth: 0 } }, h('h2.ellipsis', title), subtitle ? h('div.muted', { style: { fontSize: '12.5px' } }, subtitle) : null),
         h('button.btn.ghost.icon.sm', { onclick: () => close() }, icon('x', 18))),

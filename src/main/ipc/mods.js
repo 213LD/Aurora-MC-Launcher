@@ -3,6 +3,7 @@
 const path = require('path');
 
 const mods = require('../core/mods');
+const modrevs = require('../core/modrevs');
 const profiles = require('../core/profiles');
 const troubleshoot = require('../core/troubleshoot');
 const curseforge = require('../core/curseforge');
@@ -93,6 +94,44 @@ function register() {
   }));
   handle('mods:disableAll', async (id) => { await assertModsFree(id, '禁用全部 Mod'); const r = await mods.disableAll(id); send('mods:changed', id); send('versions:changed'); return r; });
   handle('mods:restoreAll', async (id) => { await assertModsFree(id, '恢复全部 Mod'); const r = await mods.restoreAll(id); send('mods:changed', id); send('versions:changed'); return r; });
+  handle('mods:history', (id, file) => mods.listVersions(id, file));
+  handle('mods:switchVersion', async (id, opts = {}) => {
+    await assertModsFree(id, '切换 Mod 版本');
+    return startTask(`切换 ${nm(opts.name || 'Mod')} 版本`, { kind: 'mod', lock: id, meta: { name: id }, doneText: '版本已切换', failTitle: '切换版本失败' },
+      (task) => mods.switchVersion(id, opts, task),
+      (err, res) => {
+        send('mods:changed', id);
+        if (!err && res) send('notify', { level: 'ok', title: 'Mod 版本已切换', text: `已切换到 ${nm(res.file)}${res.revisionSaved ? '（旧版已留存，可随时回滚）' : ''}` });
+      });
+  });
+  handle('mods:batchSwitch', async (id, items = []) => {
+    await assertModsFree(id, '批量切换 Mod 版本');
+    const list = Array.isArray(items) ? items : [];
+    if (!list.length) throw new Error('没有需要切换版本的 Mod');
+    return startTask(`切换 ${list.length} 个 Mod 版本`, { kind: 'mod', lock: id, meta: { name: id }, doneText: '切换完成', failTitle: '批量切换版本失败' }, async (task) => {
+      const b = await backup.auto(id, 'modupdate', task);
+      if (b.error) send('notify', { level: 'warn', title: '切换前备份 Mod 失败', text: `备份失败但继续切换：${b.error}` });
+      let n = 0;
+      for (const it of list) {
+        task.update({ detail: `切换 ${nm(it.name || it.file || 'Mod')}（${n + 1}/${list.length}）`, progress: n / list.length });
+        await mods.switchVersion(id, { ...it, reason: it.reason || 'downgrade', saveRevision: true }, task);
+        n++;
+      }
+      return n;
+    }, (err, n) => {
+      send('mods:changed', id);
+      if (!err) send('notify', { level: 'ok', title: '版本切换完成', text: `已处理 ${n} 个 Mod；如果有对应的服务端，记得去服务端页面「同步到服务端」` });
+    });
+  });
+  handle('mods:revisions', (id, modKey) => modrevs.listRevisions(id, modKey));
+  handle('mods:rollback', async (id, revId, opts = {}) => {
+    await assertModsFree(id, '回滚 Mod 版本');
+    const r = await modrevs.restoreRevision(id, revId, opts || {});
+    send('mods:changed', id);
+    return r;
+  });
+  handle('mods:revisionsUsage', () => modrevs.usage());
+  handle('mods:revisionsClean', (opts) => modrevs.clean(opts));
 }
 
 module.exports = register;

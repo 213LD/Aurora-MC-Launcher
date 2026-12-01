@@ -126,7 +126,8 @@
       if (!alertBar && P.hadActive === p) alertBar = A.alertBar.cleared();
       P.hadActive = active.length ? p : null;
     }
-    A.mount(K.body, summary, conflicts, adjusted, empty, ...groupEls, depGroup, sugg, h('div.pl-dock', alertBar,
+    const recNote = p.items.some((i) => REC_WHY[i.source]) ? A.noSponsor('标「精选」「热门」的 Mod ') : null;
+    A.mount(K.body, summary, conflicts, adjusted, empty, ...groupEls, recNote, depGroup, sugg, h('div.pl-dock', alertBar,
       h('div.pl-foot',
         h('button.btn.ghost', { onclick: () => K.goStep(1) }, '上一步'),
         h('div.spacer'),
@@ -155,6 +156,11 @@
   }
 
   const stat = (v, label) => h('div.ps-stat', h('b', v), h('span', label));
+  // 「精选」「热门」停上去说为什么推荐（没有收赞助）
+  const REC_WHY = {
+    pick: '这个玩法常用的 Mod：下载多、还在更新、和清单里其他 Mod 合得来',
+    popular: 'Modrinth 上这个玩法、这个版本下载最多的',
+  };
 
   function planRow(it, res, locked) {
     let status = null;
@@ -172,16 +178,23 @@
     if (it.installed && !it.selected) status = h('span.badge.crit', '将移除');
     const removable = !it.installed && (['import', 'custom', 'local'].includes(it.source) || it.status === 'not-found');
     const mark = it.selected !== false && (rowMarks.get(it.projectId) || rowMarks.get(it.slug));
+    const rowTip = [
+      [it.local ? '' : (A.modNames.zhOf({ slug: it.slug, title: it.title }) || ''), A.nm(it.title), A.nm((res && res.version && res.version.number) || it.versionNumber || '')].filter(Boolean).join(' '),
+      [bName, mark ? mark.label : '', it.downloads ? `${A.fmtNum(it.downloads)} 下载` : ''].filter(Boolean).join(' · '),
+      locked && it.requiredBy && it.requiredBy.length ? `被 ${A.nmJoin(it.requiredBy)} 需要` : (A.nm(it.description) || A.nm(it.input) || ''),
+    ].filter(Boolean).join('\n');
     return h('div', { class: `plan-row ${it.selected ? '' : 'off'} ${res && res.status === 'unavailable' ? 'bad' : ''} ${mark ? `marked ${mark.level}` : ''}` },
       locked ? h('span.pr-lock', { 'data-tip': '前置 Mod 会随依赖它的 Mod 自动添加' }, icon('shield', 14)) : h('label.pr-check', h('input', {
         type: 'checkbox', checked: !!it.selected, disabled: !it.projectId && !it.installed && !it.local,
         onchange: (e) => { it.selected = e.target.checked; save(); renderList(); resolveSoon(); },
       })),
       h('img.pr-ico', { src: it.icon || A.blockImage(it.local ? 'unknown' : 'fabric', 48), loading: 'lazy', onerror: (e) => { e.target.src = A.blockImage('unknown', 48); } }),
-      h('div.pr-body',
+      h('div.pr-body', { 'data-tip': rowTip || null },
         h('div.pr-title', h('b', it.local ? null : zhSpan(it.slug, it.projectId, it.title), A.nm(it.title)),
           mark ? h('button', { type: 'button', class: `badge ${mark.level} pr-mark`, 'data-tip': A.t('conflict.jumpTip'), onclick: () => A.plannerConflicts.jump(mark.key) }, mark.label) : null,
-          bName ? h('span', { class: `badge ${bCls}` }, bName) : null, it.matched === 'search' ? h('span.badge.warn', { 'data-tip': `根据「${it.input}」搜索匹配` }, '模糊匹配') : null),
+          bName ? (REC_WHY[it.source] ? A.recBadge(REC_WHY[it.source], bName, bCls) : h('span', { class: `badge ${bCls}` }, bName)) : null,
+          // 只建服务端：作者标了服务端不支持的（光影、小地图……）不放进服务端
+          P.plan.target === 'server' && res && res.serverSide === 'unsupported' ? h('span.badge.info', { 'data-tip': '只在客户端起作用：建服务端时不放进去，朋友的游戏里可以装' }, '服务端不装') : null, it.matched === 'search' ? h('span.badge.warn', { 'data-tip': `根据「${it.input}」搜索匹配` }, '模糊匹配') : null),
         // 「被谁需要」是界面文字要翻；Mod 自己的简介是网上来的内容，和下载页一样标 data-no-tr，不翻也不当成界面文字
         locked && it.requiredBy && it.requiredBy.length
           ? h('div.pr-desc', `被 ${A.nmJoin(it.requiredBy.slice(0, 3))} 需要`)

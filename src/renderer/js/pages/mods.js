@@ -13,6 +13,8 @@
   let listEl;
   let summaryEl;
   let issuesEl;
+  let downgradeEl;
+  let downgradeState = null;
   let manualEl;
   let verSelect;
   let sortSelect;
@@ -39,6 +41,7 @@
     listEl = h('div.list');
     summaryEl = h('span.muted', { style: { fontSize: '13px' } });
     issuesEl = h('div');
+    downgradeEl = h('div');
     manualEl = h('div');
     updateBtn = h('button.btn.hidden', { onclick: updateAll, 'data-simple-off': '', 'data-net': '' }, icon('arrowDown', 16), '全部更新');
     allBtn = h('button.btn', { onclick: async () => { const v = targetInfo(); if (v) { await A.toggleAllMods(v); load(); } } });
@@ -60,6 +63,7 @@
         h('button.btn', { onclick: checkUpdates, 'data-simple-off': '', 'data-net': '' }, icon('refresh', 16), '检查更新'),
         updateBtn),
       manualEl,
+      downgradeEl,
       issuesEl,
       listEl));
   }
@@ -183,16 +187,24 @@
 
   function modRow(m) {
     const up = updates.get(m.file);
-    const loaderBadge = m.loader ? h('span', { class: `badge ${m.loader}` }, (A.LOADERS[m.loader] || {}).name || m.loader) : null;
+    const loaderName = m.loader ? ((A.LOADERS[m.loader] || {}).name || m.loader) : '';
+    const loaderBadge = m.loader ? h('span', { class: `badge ${m.loader}` }, loaderName) : null;
+    const modTip = [
+      [A.modNames.zhOf(projOfMod(m)) || '', A.nm(m.name), m.version ? A.nm(m.version) : '', loaderName].filter(Boolean).join(' '),
+      `${A.nm(m.file)} · ${A.fmtBytes(m.size)}${m.authors && m.authors.length ? ` · ${m.authors.slice(0, 5).join(', ')}` : ''}`,
+      up ? `${up.current} → ${up.latest.number}` : '',
+      m.description ? A.nm(m.description) : '',
+    ].filter(Boolean).join('\n');
     return h('div', { class: `list-row ${m.enabled ? '' : 'disabled-mod'}` },
       h('div.ico.boxed', m.icon ? h('img', { src: m.icon, alt: '', style: { imageRendering: 'auto' } }) : h('span.faint', icon('puzzle', 22, 1.6))),
-      h('div.body',
+      h('div.body', { 'data-tip': modTip },
         h('div.title', h('b.mn-zh', { 'data-key': A.mcmodUi.keyOf(projOfMod(m)) }, A.modNames.zhOf(projOfMod(m)) ? `${A.modNames.zhOf(projOfMod(m))} ` : ''), h('span', A.nm(m.name)), m.version ? h('span.faint', { style: { fontWeight: 400, fontSize: '12.5px' } }, A.nm(m.version)) : null, loaderBadge,
           up ? h('span.badge.info', { 'data-tip': `${up.current} → ${up.latest.number}` }, icon('arrowDown', 12), `可更新 ${up.latest.number}`) : null),
-        h('div.sub', { title: A.nm(m.description) || A.nm(m.file) }, m.description ? A.nm(m.description.split('\n')[0]) : A.nm(m.file)),
+        h('div.sub', m.description ? A.nm(m.description.split('\n')[0]) : A.nm(m.file)),
         m.description ? h('div.sub.faint', { style: { fontSize: '11.5px' } }, `${A.nm(m.file)} · ${A.fmtBytes(m.size)}${m.authors && m.authors.length ? ` · ${m.authors.slice(0, 3).join(', ')}` : ''}`) : null),
       h('div.actions',
         up && !A.simple.on() ? h('button.btn.sm', { 'data-net': '', onclick: (e) => { e.currentTarget.disabled = true; doUpdate([up]); } }, '更新') : null,
+        !A.simple.on() ? h('button.btn.sm.icon.ghost', { 'data-tip': '切换版本 / 历史回滚', 'aria-label': '切换版本', onclick: () => versionSwitchModal(m) }, icon('history', 16)) : null,
         sourceLink(m),
         h('span', { 'data-tip': m.enabled ? '点击禁用' : '点击启用' }, A.toggle(m.enabled, async (en) => {
           try { await api('mods:toggle', m.path, en); load(); } catch (e) { A.errorToast('操作失败', e); load(); }
@@ -314,6 +326,202 @@
     });
   }
 
+  /** 切换版本 / 历史回滚弹窗（在线历史版本 + 本地旧版 jar 回滚槽） */
+  async function versionSwitchModal(m) {
+    if (!target || !m) return;
+    const body = h('div', h('div.row', { style: { gap: '8px', padding: '18px 0', justifyContent: 'center' } }, h('span.spinner'), h('span.muted', '正在获取历史版本与本地旧版…')));
+    const modal = A.modal({ title: `切换版本：${A.nm(m.name)}`, icon: 'history', size: 'lg', body, actions: [{ label: '关闭', value: null }] });
+    let info = null;
+    try {
+      info = await api('mods:history', target, m.file);
+    } catch (e) {
+      A.mount(body, A.alert({ level: 'crit', title: '获取历史版本失败', text: A.errText(e) }));
+      return;
+    }
+    if (!modal.el.isConnected) return;
+    if (info.projectUrl) {
+      const siteName = info.source === 'curseforge' ? 'CurseForge' : 'Modrinth';
+      modal.setActions([
+        { label: `在 ${siteName} 打开`, kind: 'ghost', left: true, icon: 'external', onClick: () => { api('shell:external', info.projectUrl).catch((e) => A.errorToast('打不开网址', e)); return false; } },
+        { label: '关闭', value: null },
+      ]);
+    }
+    let tab = info.versions.length || !info.revisions.length ? 'online' : 'revs';
+    let filter = '';
+    const VER_TYPE = { release: ['正式', 'ok'], beta: ['Beta', 'info'], alpha: ['Alpha', 'warn'] };
+    const REASON_TXT = { switch: '手动切换前保留', update: '更新前保留', downgrade: '降级前保留', 'rollback-swap': '回滚前保留' };
+    const content = h('div');
+
+    const paint = () => {
+      const q = filter.trim().toLowerCase();
+      const onlineRows = info.versions.filter((v) => !q || `${v.number} ${v.name} ${(v.loaders || []).join(' ')}`.toLowerCase().includes(q));
+      const revRows = info.revisions;
+      let panel;
+      if (tab === 'online') {
+        if (!info.source) {
+          panel = A.alert({ level: 'info', compact: true, text: '这个 Mod 在 Modrinth / CurseForge 上没匹配到项目信息（可能是本地自制或离线环境下），不能在线拉取历史版本；可以在「本地旧版回滚」查看替换留下的 jar' });
+        } else if (!onlineRows.length) {
+          panel = h('div.faint', { style: { padding: '18px', textAlign: 'center' } }, info.versions.length ? '没有匹配的版本' : '这个游戏版本与加载器下没有找到其他可用版本');
+        } else {
+          panel = h('div.mod-ver-list', onlineRows.map((v) => {
+            const [vtLabel, vtCls] = VER_TYPE[v.type] || [v.type, ''];
+            return h('div', { class: `mod-ver-row ${v.current ? 'current' : ''}` },
+              h('div.mod-ver-main',
+                h('div.row.gap-s.wrap',
+                  h('b', { 'data-no-tr': '' }, v.number || v.name),
+                  h(`span.badge.${vtCls || 'info'}`, vtLabel),
+                  v.current ? h('span.badge.accent', '当前版本') : null,
+                  ...(v.loaders || []).slice(0, 2).map((ld) => h('span.badge', (A.LOADERS[ld] || {}).name || ld))),
+                h('div.faint.p2p-small', { style: { marginTop: '3px' } }, `${A.fmtDate(v.published)}${v.file ? ` · ${A.nm(v.file.filename)} · ${A.fmtBytes(v.file.size || 0)}` : ''}`)),
+              h('button.btn.sm' + (v.current ? '.ghost' : '.primary'), {
+                disabled: !!v.current || !(v.file && v.file.url),
+                'data-net': '',
+                onclick: async (e) => {
+                  e.currentTarget.disabled = true;
+                  try {
+                    await api('mods:switchVersion', target, { oldPath: m.path, name: m.name, enabled: m.enabled, targetVersion: v.raw, reason: 'switch' });
+                    modal.close();
+                    load();
+                  } catch (err) {
+                    e.currentTarget.disabled = false;
+                    A.errorToast('切换版本失败', err);
+                  }
+                },
+              }, v.current ? '正在使用' : '切换到此版'));
+          }));
+        }
+      } else if (!revRows.length) {
+        panel = h('div.faint', { style: { padding: '18px', textAlign: 'center' } }, '还没有本地旧版记录。切换或更新这个 Mod 时，原来的旧 jar 会自动保留在这里（每 Mod 默认留最近 3 份，可在「设置 → 数据与备份」管理）');
+      } else {
+        panel = h('div.mod-ver-list', revRows.map((r) => h('div.mod-ver-row',
+          h('div.mod-ver-main',
+            h('div.row.gap-s.wrap',
+              h('b', { 'data-no-tr': '' }, r.version || r.fileName),
+              h('span.badge', REASON_TXT[r.reason] || '旧版保留')),
+            h('div.faint.p2p-small', { style: { marginTop: '3px' } }, `${A.nm(r.fileName)} · ${A.fmtBytes(r.size)} · ${A.fmtRelative(r.createdAt)}`)),
+          h('button.btn.sm.primary', {
+            onclick: async (e) => {
+              e.currentTarget.disabled = true;
+              try {
+                const res = await api('mods:rollback', target, r.id, { currentPath: m.path });
+                A.toast({ level: 'ok', text: `已回滚到「${A.nm(res.name)}」${res.version ? ` ${A.nm(res.version)}` : ''}` });
+                modal.close();
+                load();
+              } catch (err) {
+                e.currentTarget.disabled = false;
+                A.errorToast('回滚失败', err);
+              }
+            },
+          }, '恢复此版本'))));
+      }
+      A.mount(content,
+        tab === 'online' && info.versions.length > 5
+          ? h('div.input-wrap', { style: { marginBottom: '10px' } }, icon('search', 16), h('input.input', { value: filter, placeholder: '筛选版本号…', oninput: (e) => { filter = e.target.value; paint(); } }))
+          : null,
+        panel);
+    };
+
+    const seg = h('div', { style: { marginBottom: '12px' } });
+    const drawSeg = () => A.mount(seg, A.seg([
+      { value: 'online', label: `在线历史版本（${info.versions.length}）` },
+      { value: 'revs', label: `本地旧版回滚（${info.revisions.length}）` },
+    ], tab, (v) => { tab = v; drawSeg(); paint(); }));
+    drawSeg();
+    paint();
+    A.mount(body,
+      h('div.faint.p2p-small', { style: { marginBottom: '10px' } }, `当前：${A.nm(m.file)} · 单 Mod 切换会自动保留旧 jar 到回滚槽，无需整包等待`),
+      seg,
+      content);
+  }
+
+  /** 来自服务端 Debug 的反向降级建议卡片 */
+  async function loadDowngrade(serverId, profileId) {
+    downgradeState = { serverId, profileId, loading: true, data: null, error: '', done: false };
+    renderDowngrade();
+    try {
+      const r = await api('servers:recommendDowngrades', serverId);
+      if (!downgradeState || downgradeState.serverId !== serverId) return;
+      downgradeState.loading = false;
+      downgradeState.data = r;
+      if (r && r.ok === false) downgradeState.error = r.reason || '没拿到降级建议';
+    } catch (e) {
+      if (!downgradeState || downgradeState.serverId !== serverId) return;
+      downgradeState.loading = false;
+      downgradeState.error = A.errText(e);
+    }
+    renderDowngrade();
+  }
+
+  function renderDowngrade() {
+    if (!downgradeEl) return;
+    if (!downgradeState || downgradeState.profileId !== target) { A.clear(downgradeEl); return; }
+    const s = downgradeState;
+    const goSrv = () => { A.go('servers'); if (A.serverUi && A.serverUi.openServer) A.serverUi.openServer(s.serverId); };
+    const closeBtn = h('button.btn.sm.ghost', { onclick: () => { downgradeState = null; renderDowngrade(); } }, '关闭');
+    if (s.loading) {
+      A.mount(downgradeEl, h('div.card.mod-dg-card', h('div.row.gap-s', h('span.spinner.sm'), h('b', `正在为服务端「${A.nm(s.serverId)}」查找兼容的 Mod 历史版本…`), h('div.spacer'), closeBtn)));
+      return;
+    }
+    if (s.error) {
+      A.mount(downgradeEl, A.alert({ level: 'warn', title: `无法分析服务端「${A.nm(s.serverId)}」的降级建议`, text: s.error, actions: [goSrv && h('button.btn.sm', { onclick: goSrv }, '回到服务端'), closeBtn].filter(Boolean) }));
+      return;
+    }
+    const items = (s.data && s.data.items) || [];
+    const found = items.filter((x) => x.status === 'found' && x.recommended);
+    const loaderTxt = s.data && s.data.actualLoader ? `${s.data.actualLoader.type} ${s.data.actualLoader.version}` : '服务端加载器';
+    if (!items.length) {
+      A.mount(downgradeEl, A.alert({ level: 'info', title: `服务端「${A.nm(s.serverId)}」暂无加载器版本冲突项`, text: '如果服务端仍无法启动，请回到服务端页用「一键排查」或「二分排查」查看日志', actions: [h('button.btn.sm', { onclick: goSrv }, '回到服务端'), closeBtn] }));
+      return;
+    }
+    A.mount(downgradeEl, h('div.card.mod-dg-card',
+      h('div.row.wrap', { style: { gap: '8px', alignItems: 'center' } },
+        icon('history', 18),
+        h('div', { style: { flex: 1, minWidth: '200px' } },
+          h('div.p2p-title', `来自服务端「${A.nm(s.serverId)}」的降级建议`),
+          h('div.faint.p2p-small', `检测到 ${items.length} 个 Mod 要求高于服务端（${loaderTxt}）的加载器版本；降级前会先保留全套备份与旧版 jar`)),
+        found.length && !s.done ? h('button.btn.sm.primary', {
+          'data-net': '',
+          onclick: async (e) => {
+            e.currentTarget.disabled = true;
+            try {
+              await api('mods:batchSwitch', target, found.map((it) => ({ oldPath: it.path, name: it.name, file: it.file, enabled: it.enabled, targetVersion: it.recommended.raw, reason: 'downgrade' })));
+              s.done = true;
+              renderDowngrade();
+              load();
+            } catch (err) {
+              e.currentTarget.disabled = false;
+              A.errorToast('批量降级失败', err);
+            }
+          },
+        }, icon('arrowDown', 14), `一键降级可适配项（${found.length} 个）`) : null,
+        h('button.btn.sm' + (s.done ? '.primary' : ''), { onclick: goSrv }, icon('server', 14), s.done ? '去服务端同步 Mod' : '回到服务端'),
+        closeBtn),
+      h('div.mod-dg-list', items.map((it) => {
+        const curMod = (data.mods || []).find((x) => x.path === it.path || x.file === it.file);
+        return h('div.mod-dg-row',
+          h('div.mod-dg-info',
+            h('div.row.gap-s.wrap',
+              h('b', { 'data-no-tr': '' }, it.name),
+              it.status === 'found' ? h('span.badge.ok', '找到兼容旧版') : h('span.badge.warn', '需手动确认')),
+            h('div.faint.p2p-small', it.status === 'found'
+              ? `${it.currentVersion || '当前版本'} → ${it.recommended.number}（要求 ${it.expectedRange}，当前服务端 ${it.actualVersion}）`
+              : `${it.reason}（要求 ${it.expectedRange}，实际 ${it.actualVersion}）`)),
+          it.status === 'found' && !s.done ? h('button.btn.sm', {
+            'data-net': '',
+            onclick: async (e) => {
+              e.currentTarget.disabled = true;
+              try {
+                await api('mods:switchVersion', target, { oldPath: it.path, name: it.name, enabled: it.enabled, targetVersion: it.recommended.raw, reason: 'downgrade' });
+                load();
+              } catch (err) {
+                e.currentTarget.disabled = false;
+                A.errorToast('降级失败', err);
+              }
+            },
+          }, '仅降级此项') : curMod ? h('button.btn.sm.ghost', { onclick: () => versionSwitchModal(curMod) }, '手动选版') : null);
+      }))));
+  }
+
   function init() {
     pickDefaultTarget();
     build();
@@ -324,7 +532,13 @@
 
   A.pages.mods = {
     init,
-    show: (p) => { if (p && p.versionId) { target = p.versionId; updates = new Map(); } load(); },
+    show: (p) => {
+      const nextProfile = p && (p.versionId || p.profile);
+      if (nextProfile) { target = nextProfile; updates = new Map(); }
+      if (p && p.downgradeServer) loadDowngrade(p.downgradeServer, target);
+      else if (downgradeState && downgradeState.profileId !== target) { downgradeState = null; renderDowngrade(); }
+      load();
+    },
     title: t('term.mods'),
   };
 

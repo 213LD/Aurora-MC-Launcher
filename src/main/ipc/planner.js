@@ -28,6 +28,21 @@ function register() {
           r.autoDeps = [...(r.autoDeps || []), ...x.autoDeps];
           r.unresolved = [...new Set([...(r.unresolved || []), ...x.unresolved])];
         }
+        if (params.server && params.server.name) {
+          try {
+            const info = await versions.versionInfo(r.versionId);
+            const type = String(params.server.type || params.plan.loader);
+            const acc = require('../core/auth/accounts').find();
+            const defOwner = acc && /^[A-Za-z0-9_]{1,16}$/.test(acc.name || '') ? acc.name : '';
+            const owner = params.server.owner !== undefined ? String(params.server.owner).trim() : defOwner;
+            const opts = { name: String(params.server.name), type, mc: params.plan.mc, memory: 'auto', fromProfile: r.versionId, owner };
+            if (['fabric', 'quilt', 'forge', 'neoforge'].includes(type) && info && info.loader) opts.loader = info.loader.version;
+            if (type === 'arclight' && info && info.loader) opts.loaderType = info.loader.type;
+            const made = await require('../core/server/create').create(opts, task);
+            r.server = made.id;
+            send('server:list');
+          } catch (e) { r.serverError = e.message; }
+        }
         return r;
       }, (err, r) => {
         send('versions:changed');
@@ -36,6 +51,8 @@ function register() {
             r.copied ? msg('复制了 {n} 个本地文件', { n: r.copied }) : '',
             r.autoDeps && r.autoDeps.length ? msg('自动补齐前置：{list}', { list: r.autoDeps.map(nm) }) : '',
             r.unresolved && r.unresolved.length ? msg('未能找到：{list}', { list: r.unresolved.map(nm) }) : '',
+            r.server ? msg('服务端「{name}」也建好了', { name: nm(r.server) }) : '',
+            r.serverError ? msg('服务端没建成：{err}', { err: r.serverError }) : '',
           ];
           send('notify', { level: r.unresolved && r.unresolved.length ? 'warn' : 'ok', title: `${t('term.plan')}已安装`, text: join([join([nm(r.versionId), msg('下载了 {n} 个 Mod', { n: r.downloaded })], 'colon'), ...extra], 'clause'), version: r.versionId });
         }
@@ -72,6 +89,8 @@ function register() {
       }
     }, (err, r) => {
       send('versions:changed');
+      // 纯净版+ 的 Mod 只在客户端起作用：一起建的服务端是原版或插件服
+      if (!err && opts.withServer) require('./serverafter').createServerFor(name, { mc: opts.mc, loader: null, kind: 'vanilla', want: opts.withServer });
       if (!err) send('notify', { level: r.unresolved && r.unresolved.length ? 'warn' : 'ok', title: '纯净版+ 安装完成', text: `${nm(name)}：${r.downloaded} 个 Mod${r.shaders.length ? `、${r.shaders.length} 个光影包` : ''}${r.autoDeps && r.autoDeps.length ? `（自动补齐 ${r.autoDeps.length} 个前置）` : ''}`, version: name });
     });
   });

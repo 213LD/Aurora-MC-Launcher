@@ -64,7 +64,7 @@
     if (params && params.troubleshoot) { P.opened = true; K.troubleshootProfile(params.troubleshoot); return; }
     if (params && params.edit) { K.editProfile(params.edit); return; }
     if (params && params.fromModpack) { P.opened = true; K.fromModpack(params.fromModpack); return; }
-    if (params && params.fresh) { P.opened = true; K.startNew(); return; }
+    if (params && params.fresh) { P.opened = true; K.startNew(params.preset); return; }
     resume();
   }
 

@@ -52,6 +52,7 @@
   }
 
   function renderTest() {
+    if (P.plan && P.plan.target === 'server') { K.renderServerTest(); return; } // 只建服务端：试开服务端
     const p = P.plan;
     const v = p.profileId && state.installed.find((x) => x.id === p.profileId);
     if (!v) {

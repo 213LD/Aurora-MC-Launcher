@@ -155,7 +155,12 @@ async function open(name) {
   }
   if (!page) throw new Error('连不上调试端口（换了三次端口）');
   const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  await new Promise((res, rej) => {
+    const timer = setTimeout(() => { try { ws.close(); } catch { /* */ } rej(new Error('调试连接握手超时')); }, 15000);
+    ws.onopen = () => { clearTimeout(timer); res(); };
+    ws.onerror = (e) => { clearTimeout(timer); rej(e && e.error ? e.error : new Error('调试连接出错')); };
+    ws.onclose = () => { clearTimeout(timer); rej(new Error('调试连接已关闭')); };
+  });
   let id = 0; const wait = new Map();
   const errors = [];
   let crashed = false;
@@ -188,7 +193,7 @@ async function open(name) {
   return { ev, errors, mainLog, isCrashed: () => crashed, stop: async () => {
     try { ws.close(); } catch { /* */ }
     const gone = new Promise((res) => { if (child.exitCode != null) res(); else child.once('exit', res); });
-    child.kill();
+    try { child.kill(); } catch { /* 已退出 */ }
     await Promise.race([gone, sleep(10000)]);
     // 主进程退了，渲染、显卡那几个子进程还要一会儿才放开数据目录里的文件：多等几次；还是删不掉也不算走查失败（rc16：
     // 以前只重试 1 秒，删不掉就抛错，整个走查中途退出，后面的页面都没走）

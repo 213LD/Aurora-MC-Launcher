@@ -17,12 +17,29 @@ const cache = new Map();
 const enc = encodeURIComponent;
 const j = (v) => enc(JSON.stringify(v));
 
-/** Quilt 可以加载 Fabric Mod */
+/** 加载器兼容展开：支持 Mod 端与全部插件/混合/Sponge 服务端在 Modrinth 的 categories 标签映射 */
+const LOADER_EXPAND = {
+  quilt: ['quilt', 'fabric'],
+  legacyfabric: ['legacy-fabric', 'fabric'],
+  paper: ['paper', 'spigot', 'bukkit', 'purpur'],
+  purpur: ['purpur', 'paper', 'spigot', 'bukkit'],
+  spigot: ['spigot', 'bukkit', 'paper'],
+  arclight: ['spigot', 'bukkit', 'paper'],
+  mohist: ['spigot', 'bukkit', 'paper'],
+  craftbukkit: ['bukkit', 'spigot'],
+  poseidon: ['bukkit'],
+  crucible: ['spigot', 'bukkit'],
+  thermos: ['spigot', 'bukkit'],
+  catserver: ['spigot', 'bukkit'],
+  spongevanilla: ['sponge'],
+  spongeforge: ['sponge'],
+  spongeneo: ['sponge'],
+};
+
 function loaderList(loader) {
   if (!loader) return null;
-  if (loader === 'quilt') return ['quilt', 'fabric'];
-  if (loader === 'legacyfabric') return ['legacy-fabric', 'fabric'];
-  return [loader];
+  if (Array.isArray(loader)) return loader;
+  return LOADER_EXPAND[loader] || [loader];
 }
 
 function mapProject(p) {
@@ -65,10 +82,14 @@ function mapVersion(v) {
   };
 }
 
-async function search({ query = '', type = 'mod', loader, gameVersion, offset = 0, sort = 'relevance', limit = 20, categories } = {}) {
+async function search({ query = '', type = 'mod', loader, gameVersion, offset = 0, sort = 'relevance', limit = 20, categories, serverOnly = false } = {}) {
   const facets = [[`project_type:${type}`]];
   if (gameVersion) facets.push([`versions:${gameVersion}`]);
-  if ((type === 'mod' || type === 'modpack') && loader) facets.push(loaderList(loader).map((l) => `categories:${l}`));
+  if ((type === 'mod' || type === 'modpack' || type === 'plugin') && loader) facets.push(loaderList(loader).map((l) => `categories:${l}`));
+  if (serverOnly) {
+    facets.push(['server_side:required', 'server_side:optional']);
+    facets.push(['client_side:unsupported', 'client_side:optional']);
+  }
   // 每项是一个标签（必须有），或一组标签（有其中一个就行），或 '!标签'（不能有）
   for (const c of categories || []) facets.push((Array.isArray(c) ? c : [c]).map((x) => (String(x).startsWith('!') ? `categories!=${String(x).slice(1)}` : `categories:${x}`)));
   const url = `${API}/search?query=${enc(query)}&limit=${limit}&offset=${offset}&index=${sort}&facets=${j(facets)}`;
@@ -111,7 +132,7 @@ async function projects(ids) {
 
 async function projectVersions(id, { loader, gameVersion, type = 'mod' } = {}) {
   const q = [];
-  const ll = (type === 'mod' || type === 'modpack') ? loaderList(loader) : null;
+  const ll = (type === 'mod' || type === 'modpack' || type === 'plugin') ? loaderList(loader) : null;
   if (ll) q.push(`loaders=${j(ll)}`);
   if (gameVersion) q.push(`game_versions=${j([gameVersion])}`);
   const url = `${API}/project/${enc(id)}/version${q.length ? `?${q.join('&')}` : ''}`;

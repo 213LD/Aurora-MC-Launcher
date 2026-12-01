@@ -29,6 +29,28 @@
   const set = (patch) => A.setConfig(patch).catch((e) => A.errorToast('保存失败', e));
   const ISOLATION_MODES = [{ value: 'none', label: '不使用' }, { value: 'modded', label: 'Mod 版与快照' }, { value: 'all', label: '全部版本' }];
 
+  /** 一键联机：离线玩家、UPnP、公共节点 */
+  function p2pRows(c) {
+    const p = c.p2p || {};
+    const setP = (patch) => set({ p2p: patch });
+    const err = h('div.err.hidden', { role: 'alert' });
+    const area = h('textarea.textarea', { style: { minHeight: '64px', fontFamily: 'var(--mono)' }, spellcheck: 'false', placeholder: '一行一个，比如 tcp://example.com:11010', 'aria-label': '自己的节点',
+      onchange: async (e) => {
+        const lines = e.target.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+        const bad = [];
+        for (const l of lines) { const why = await api('p2p:validateNode', l).catch(() => '检查不了'); if (why) bad.push(`${l}：${why}`); }
+        err.textContent = bad.join('\n');
+        err.classList.toggle('hidden', !bad.length);
+        if (!bad.length) setP({ nodes: lines });
+      } }, (p.nodes || []).join('\n'));
+    return [
+      row('允许离线玩家进入', '房主是正版时，朋友用离线账户也能进（服务端新建时也按这个关掉正版验证）。离线的人可以冒用别人的正版名字，只在和熟人玩时打开', A.toggle(p.allowOffline !== false, (v) => setP({ allowOffline: v }))),
+      row('自动在路由器上开端口（UPnP）', '路由器支持时，两边更容易直连成功。关掉也能联机，只是打洞成功率低一点', A.toggle(p.upnp !== false, (v) => setP({ upnp: v }))),
+      row('使用社区公共节点', '帮房主和朋友找到对方（游戏数据走两边的直连）。和 HMCL 的陶瓦联机用的是同一批，关掉后只用下面自己填的节点', A.toggle(p.defaultNodes !== false, (v) => setP({ defaultNodes: v }))),
+      row('自己的节点', '有自己搭的 EasyTier 节点可以填在这里，优先用。两边要连上同一个节点才找得到对方', h('div', { style: { width: '100%' } }, area, err), { col: true }),
+    ];
+  }
+
   /** 像素场景：场景、时间、生物、和平模式、建筑、彩蛋 */
   function sceneRows(c) {
     const b = { ...A.SCENE_DEFAULTS, ...c.background };
@@ -76,6 +98,92 @@
     return row(`首次启动设为${name}`, `新的游戏目录首次启动时自动将语言设为${name}`, A.toggle(c.autoChinese, (v) => set({ autoChinese: v })));
   }
 
+  /**
+   * 翻译服务：默认谷歌（不用注册）；也可以换成要自己申请密钥的国内或海外正式接口（小牛、火山、阿里云、讯飞、百度、微软 Azure、DeepL）。
+   * 密钥只存在这台电脑的设置里（迁移、导出设置时不带）
+   */
+  function translateRows(c) {
+    const t = c.translate || {};
+    const ENGINES = ['google', 'niutrans', 'volc', 'aliyun', 'xfyun', 'baidu', 'azure', 'deepl'];
+    const engine = ENGINES.includes(t.engine) ? t.engine : 'google';
+    const keys = t.keys || {};
+    const setKey = (eng, patch) => set({ translate: { keys: { [eng]: { ...(keys[eng] || {}), ...patch } } } });
+    const secret = (eng, field, placeholder, label) => {
+      const inp = h('input.input.mono', { type: 'password', value: (keys[eng] || {})[field] || '', placeholder, spellcheck: 'false', autocomplete: 'off', 'aria-label': label, style: { width: '240px', fontSize: '12px' }, onchange: (e) => setKey(eng, { [field]: e.target.value.trim() }) });
+      return h('div.input-group', inp, h('button.btn.sm.icon.ghost', { 'data-tip': '显示 / 隐藏', 'aria-label': `显示或隐藏${label}`, onclick: () => { inp.type = inp.type === 'password' ? 'text' : 'password'; } }, icon('eye', 16)));
+    };
+    const plain = (eng, field, placeholder, label) => h('input.input.mono', { value: (keys[eng] || {})[field] || '', placeholder, spellcheck: 'false', 'aria-label': label, style: { width: '240px', fontSize: '12px' }, onchange: (e) => setKey(eng, { [field]: e.target.value.trim() }) });
+    const portal = (url, text) => h('button.btn.sm.ghost', { onclick: () => api('shell:external', url).catch((e) => A.errorToast('打不开网址', e)) }, icon('external', 14), text);
+    const testBtn = h('button.btn.sm', {
+      onclick: async () => {
+        testBtn.disabled = true;
+        try {
+          const r = await api('servers:translate', 'Hello, world! This server uses plugins.', window.I18N ? window.I18N.getLang() : 'zh-CN', { noCache: true });
+          A.toast({ level: 'ok', text: `能用：「${r.text}」`, duration: 4000 });
+        } catch (e) { A.errorToast('翻译服务用不了', e); } finally { testBtn.disabled = false; }
+      },
+    }, icon('refresh', 14), '试一下');
+    const rows = [
+      row('在线翻译用哪家', '服务端插件页的介绍点「翻译」时才发给它，只发那段文字。谷歌不用注册，国内要开代理；其余几家按说明填密钥，都有免费额度。用不了时，插件页的「复制原文」「其他翻译」可以去翻译网站翻',
+        A.select({
+          options: [
+            { value: 'google', label: '谷歌翻译（不用注册，需代理）' },
+            { value: 'niutrans', label: '小牛翻译（每日 20 万字符免费）' },
+            { value: 'volc', label: '火山翻译 / 字节跳动（每月 200 万字符免费）' },
+            { value: 'aliyun', label: '阿里云机器翻译通用版（每月 100 万字符免费）' },
+            { value: 'xfyun', label: '讯飞翻译（实名送免费字符包）' },
+            { value: 'baidu', label: '百度翻译（标准版免费，有月上限）' },
+            { value: 'azure', label: '微软 Azure 翻译（要绑付款方式）' },
+            { value: 'deepl', label: 'DeepL（每月 50 万字符，需海外网络）' },
+          ],
+          value: engine,
+          width: 280,
+          onChange: (v) => set({ translate: { engine: v } }).then(() => render()),
+        })),
+    ];
+    if (engine === 'niutrans') {
+      rows.push(row('小牛 API Key', '小牛翻译控制台「API 应用 / 个人中心」里复制 apikey', secret('niutrans', 'key', '32 位 API Key', '小牛 API Key')));
+      rows.push(row('去哪里申请', '国内直连、仅需 1 个 Key；个人认证每日 20 万字符免费', portal('https://niutrans.com/cloud/api/list', '小牛翻译控制台')));
+    }
+    if (engine === 'volc') {
+      rows.push(row('火山 AccessKey ID', '火山引擎控制台「访问控制 → API 密钥」里获取', plain('volc', 'appid', 'AKLT…', '火山 AccessKey ID')));
+      rows.push(row('火山 Secret Access Key', '同一页对应的 Secret Access Key', secret('volc', 'key', 'Secret Access Key', '火山 Secret Access Key')));
+      rows.push(row('去哪里申请', '字节跳动火山引擎机器翻译，开通后每月 200 万字符免费', portal('https://console.volcengine.com/translate', '火山翻译控制台')));
+    }
+    if (engine === 'aliyun') {
+      rows.push(row('阿里云 AccessKey ID', '建议在阿里云 RAM 访问控制建子账号并授权 AliyunAlimtFullAccess', plain('aliyun', 'appid', 'LTAI…', '阿里云 AccessKey ID')));
+      rows.push(row('阿里云 AccessKey Secret', '同一组密钥对应的 AccessKey Secret', secret('aliyun', 'key', 'AccessKey Secret', '阿里云 AccessKey Secret')));
+      rows.push(row('去哪里申请', '阿里云机器翻译通用版，开通后每月 100 万字符免费', portal('https://mt.console.aliyun.com/', '阿里云翻译控制台')));
+    }
+    if (engine === 'xfyun') {
+      rows.push(row('讯飞 APPID', '讯飞开放平台「机器翻译」应用页里的 APPID', plain('xfyun', 'appid', '8 位以上 APPID', '讯飞 APPID')));
+      rows.push(row('讯飞 APIKey', '同一应用页的 APIKey（不是 APISecret）', secret('xfyun', 'apiKey', '32 位 APIKey', '讯飞 APIKey')));
+      rows.push(row('讯飞 APISecret', '同一应用页的 APISecret', secret('xfyun', 'key', '32 位 APISecret', '讯飞 APISecret')));
+      rows.push(row('去哪里申请', '科大讯飞机器翻译 v2，实名认证可领免费资源包', portal('https://console.xfyun.cn/services/its', '讯飞开放平台')));
+    }
+    if (engine === 'azure') {
+      rows.push(row('Azure 密钥（Key 1）', '在 Azure 门户打开你建好的翻译器资源，在左侧「密钥和终结点（Keys and Endpoint）」页复制「密钥 1」', secret('azure', 'key', '32 位的密钥', 'Azure 密钥（Key 1）')));
+      rows.push(row('位置 / 区域（Location）', '单服务「全局（Global）」翻译器留空；若创建了区域资源或多服务（Foundry）资源则必填（如 eastasia），自动忽略空格大小写', plain('azure', 'region', '全局资源留空；或填 eastasia', '位置 / 区域（Location）')));
+      rows.push(row('终结点（Endpoint，可选）', '留空默认全球终结点；使用区域终结点或自定义域名（*.cognitiveservices.azure.com）时直接粘贴门户里的「文本翻译」终结点', plain('azure', 'endpoint', '留空默认全球终结点', '终结点（Endpoint，可选）')));
+      rows.push(row('申请与部署指南', '推荐在 Azure 门户创建单服务全局翻译器并选免费层 F0（每月 200 万字符，需绑定付款方式）',
+        h('div.row', { style: { gap: '8px', flexWrap: 'wrap' } },
+          portal('https://portal.azure.com/#create/hub', 'Azure 门户'),
+          portal('https://learn.microsoft.com/zh-cn/azure/ai-services/translator/text-translation/quickstart/rest-api?tabs=nodejs', '微软官方指南'))));
+    }
+    if (engine === 'deepl') {
+      rows.push(row('DeepL 密钥', '在 DeepL 账户里的「API 密钥」复制；免费版的密钥以 :fx 结尾', secret('deepl', 'key', 'xxxxxxxx-xxxx-…:fx', 'DeepL 密钥')));
+      rows.push(row('去哪里申请', 'DeepL API Free 每月 50 万字符', portal('https://www.deepl.com/pro-api', 'DeepL API')));
+    }
+    if (engine === 'baidu') {
+      rows.push(row('百度 APP ID', '百度翻译开放平台「管理控制台」里的 APP ID', plain('baidu', 'appid', '一串数字', '百度 APP ID')));
+      rows.push(row('百度密钥', '同一页的「密钥」', secret('baidu', 'key', '密钥', '百度密钥')));
+      rows.push(row('去哪里申请', '标准版免费（每月有字数上限）', portal('https://fanyi-api.baidu.com/', '百度翻译开放平台')));
+    }
+    rows.push(row('试一下', '用现在选的这家翻一句英文（会联网）', testBtn));
+    if (engine !== 'google') rows.push(row('密钥存在哪里', '由 Windows 加密存在这台电脑的设置里（换电脑需重填）；迁移启动器、导出设置时不会带走', null));
+    return rows;
+  }
+
   function cfRows(c) {
     const cf = c.curseforge || {};
     const keyInput = h('input.input.mono', {
@@ -112,37 +220,83 @@
     { id: 'custom', icon: 'folder', name: '自定义文件夹', desc: '启动器数据、Java、游戏、Mod 与存档全部放进你选的文件夹' },
   ];
 
-  /** 存档备份：自动备份开关、保留份数、大小上限、占用空间和清理 */
+  /** 存档与服务端备份：客户端自动备份、单 Mod 旧版保留、服务端单独配额、全局备份磁盘总上限 */
   function backupRows(c) {
     const t = A.t;
-    const b = { beforeLaunch: false, beforeModChange: true, keepAuto: 5, maxTotalGB: 20, ...c.backup };
+    const b = { beforeLaunch: false, beforeModChange: true, keepAuto: 5, maxTotalGB: 20, modRevKeep: 3, modRevDays: 30, modRevMaxGB: 1, maxAllGB: 40, ...c.backup };
+    const sb = { keepAuto: 5, maxPerServerGB: 10, ...c.serverBackup };
     const setB = (patch) => set({ backup: patch });
+    const setSB = (patch) => set({ serverBackup: patch });
     const usageText = h('span.faint', t('backup.set.reading'));
+    const srvUsageText = h('span.faint', t('backup.set.reading'));
+    const revUsageText = h('span.faint', t('backup.set.reading'));
+    const allUsageText = h('span.faint', t('backup.set.reading'));
     const deletedRow = h('div');
-    let u = null;
+    let allU = null;
     const load = async () => {
-      try { u = await api('backup:usage'); } catch (e) { usageText.textContent = e.message; return; }
+      try {
+        allU = await api('backup:allUsage');
+      } catch (e) {
+        usageText.textContent = e.message;
+        return;
+      }
+      const u = allU.client;
+      const su = allU.servers;
+      const ru = allU.modRevs;
       usageText.textContent = t('backup.set.usageText', { total: A.fmtBytes(u.total), auto: A.fmtBytes(u.autoSize), n: u.autoCount });
+      srvUsageText.textContent = `服务端备份共 ${su.count} 份（${A.fmtBytes(su.total)}），其中自动备份 ${su.autoCount} 份（${A.fmtBytes(su.autoSize)}）`;
+      revUsageText.textContent = ru.count ? `共 ${ru.count} 个旧版 jar，占 ${A.fmtBytes(ru.total)}` : '当前没有缓存的旧版 Mod';
+      allUsageText.textContent = `合计占 ${A.fmtBytes(allU.total)}（客户端 ${A.fmtBytes(u.total)} · Mod 旧版 ${A.fmtBytes(ru.total)} · 服务端 ${A.fmtBytes(su.total)}）`;
       const gone = u.profiles.filter((p) => !p.exists);
       A.mount(deletedRow, gone.length ? row(t('backup.set.deleted'), t('backup.set.deletedText', { n: gone.length, size: A.fmtBytes(gone.reduce((s, p) => s + p.size, 0)) }), null) : null);
     };
     const clean = async () => {
-      if (!u || !u.autoCount) return;
+      if (!allU || !allU.client.autoCount) return;
+      const u = allU.client;
       const ok = await A.dangerConfirm({ level: 2, title: t('backup.set.cleanTitle'), text: t('backup.set.cleanText', { n: u.autoCount, size: A.fmtBytes(u.autoSize) }), note: t('danger.permanentNote') });
       if (!ok) return;
       try { const n = await api('backup:clean', { autoOnly: true }); A.toast({ level: 'ok', text: t('backup.set.cleaned', { n }) }); } catch (e) { A.errorToast(t('backup.deleteFailed'), e); }
       load();
     };
+    const cleanRevs = async () => {
+      if (!allU || !allU.modRevs.count) return;
+      const ok = await A.dangerConfirm({ level: 2, title: '清理单 Mod 旧版备份', text: `确定清理全部 ${allU.modRevs.count} 个缓存的旧版 Mod jar（${A.fmtBytes(allU.modRevs.total)}）吗？`, note: t('danger.permanentNote') });
+      if (!ok) return;
+      try { const n = await api('mods:revisionsClean', {}); A.toast({ level: 'ok', text: `已清理 ${n} 个旧版 Mod` }); } catch (e) { A.errorToast('清理失败', e); }
+      load();
+    };
+    const cleanSrv = async () => {
+      if (!allU || !allU.servers.autoCount) return;
+      const ok = await A.dangerConfirm({ level: 2, title: '清理服务端自动备份', text: `确定清理全部 ${allU.servers.autoCount} 份服务端自动备份（${A.fmtBytes(allU.servers.autoSize)}）吗？手动备份会保留。`, note: t('danger.permanentNote') });
+      if (!ok) return;
+      try { const n = await api('backup:cleanServer', { autoOnly: true }); A.toast({ level: 'ok', text: `已清理 ${n} 份服务端自动备份` }); } catch (e) { A.errorToast('清理失败', e); }
+      load();
+    };
+    const pruneAll = () => api('backup:pruneAll').then(load);
     load();
     return [
       row(t('backup.set.beforeLaunch'), t('backup.set.beforeLaunchDesc'), A.toggle(b.beforeLaunch, (v) => setB({ beforeLaunch: v }))),
       row(t('backup.set.beforeMod'), t('backup.set.beforeModDesc'), A.toggle(b.beforeModChange !== false, (v) => setB({ beforeModChange: v }))),
-      row(t('backup.set.keep'), t('backup.set.keepDesc'), A.select({ width: 140, value: b.keepAuto, options: [1, 3, 5, 10, 20].map((n) => ({ value: n, label: t('backup.set.keepN', { n }) })), onChange: (v) => setB({ keepAuto: Number(v) }).then(() => api('backup:prune')).then(load) })),
-      row(t('backup.set.cap'), t('backup.set.capDesc'), A.select({ width: 140, value: b.maxTotalGB, options: [5, 10, 20, 50, 100].map((n) => ({ value: n, label: `${n} GB` })), onChange: (v) => setB({ maxTotalGB: Number(v) }).then(() => api('backup:prune')).then(load) })),
+      row(t('backup.set.keep'), t('backup.set.keepDesc'), A.select({ width: 140, value: b.keepAuto, options: [1, 3, 5, 10, 20].map((n) => ({ value: n, label: t('backup.set.keepN', { n }) })), onChange: (v) => setB({ keepAuto: Number(v) }).then(pruneAll) })),
+      row(t('backup.set.cap'), t('backup.set.capDesc'), A.select({ width: 140, value: b.maxTotalGB, options: [5, 10, 20, 50, 100].map((n) => ({ value: n, label: `${n} GB` })), onChange: (v) => setB({ maxTotalGB: Number(v) }).then(pruneAll) })),
       row(t('backup.set.usage'), usageText, h('div.row.gap-s',
         h('button.btn.sm', { onclick: () => api('backup:dir').then((d) => api('shell:open', d)).catch((e) => A.errorToast(t('backup.openFailed'), e)) }, icon('folder', 14), t('backup.set.open')),
         h('button.btn.sm', { onclick: clean }, icon('trash', 14), t('backup.set.clean')))),
       deletedRow,
+      row('单 Mod 旧版保留份数', '手动切换版本或降级单个 Mod 时，只把替换下来的旧 jar 放进回滚槽，默认每个 Mod 留最近几份',
+        A.select({ width: 140, value: b.modRevKeep, options: [1, 3, 5, 10].map((n) => ({ value: n, label: `最近 ${n} 份` })), onChange: (v) => setB({ modRevKeep: Number(v) }).then(pruneAll) })),
+      row('单 Mod 旧版保存天数', '超过天数的旧 jar 自动清理，但每个 Mod 至少保底留最新 1 份',
+        A.select({ width: 140, value: b.modRevDays, options: [{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '不按天数删' }], onChange: (v) => setB({ modRevDays: Number(v) }).then(pruneAll) })),
+      row('单配置旧版 Mod 上限', revUsageText, h('div.row.gap-s',
+        A.select({ width: 120, value: b.modRevMaxGB, options: [0.5, 1, 2, 5].map((n) => ({ value: n, label: `${n} GB` })), onChange: (v) => setB({ modRevMaxGB: Number(v) }).then(pruneAll) }),
+        h('button.btn.sm', { onclick: cleanRevs }, icon('trash', 14), '清空旧版'))),
+      row('服务端自动备份保留份数', '同步 Mod、恢复前自动保留的服务端备份，每个服务端最多留最近几份（手动备份永不自动删）',
+        A.select({ width: 140, value: sb.keepAuto, options: [1, 3, 5, 10, 20].map((n) => ({ value: n, label: `最近 ${n} 份` })), onChange: (v) => setSB({ keepAuto: Number(v) }).then(pruneAll) })),
+      row('单服务端自动备份上限', srvUsageText, h('div.row.gap-s',
+        A.select({ width: 120, value: sb.maxPerServerGB, options: [2, 5, 10, 20, 50].map((n) => ({ value: n, label: `${n} GB` })), onChange: (v) => setSB({ maxPerServerGB: Number(v) }).then(pruneAll) }),
+        h('button.btn.sm', { onclick: cleanSrv }, icon('trash', 14), '清理服务端自动备份'))),
+      row('备份总占用磁盘上限', allUsageText,
+        A.select({ width: 140, value: b.maxAllGB, options: [10, 20, 40, 80, 150].map((n) => ({ value: n, label: `${n} GB` })), onChange: (v) => setB({ maxAllGB: Number(v) }).then(pruneAll) })),
     ];
   }
 
@@ -375,6 +529,9 @@
     G.cache = Object.assign(group('缓存', 'box', ...cacheRows()), { id: 'set-cache' });
     G.logs = Object.assign(group('日志', 'scroll', ...logRows(c)), { id: 'set-logs' });
     G.cf = Object.assign(group('CurseForge', 'flame', ...cfRows(c)), { id: 'set-curseforge' });
+    G.p2p = Object.assign(group('一键联机', 'globe', ...p2pRows(c)), { id: 'set-p2p' });
+    // 插件介绍点「翻译」时用哪家（点了才发，只发那段文字）
+    G.translate = Object.assign(group('翻译服务', 'globe', ...translateRows(c)), { id: 'set-translate' });
     G.mcmod = A.mcmodUi.zhUi && !A.mcmodUi.zhUi() ? null : Object.assign(group(A.mcmodUi.TITLE, 'globe', ...A.mcmodUi.settingsRows(row, render)), { id: 'set-mcmod' });
     G.launcher = group('启动器', 'settings',
         A.langUi.settingsRow(row),
@@ -437,6 +594,7 @@
           h('button.btn.sm', { onclick: () => api('shell:open', state.info.dataDir) }, icon('folder', 14), '数据目录')),
         // 隐私声明（1.8.0，文字在 shared/brand.js）
         row('隐私', h('div', A.BRAND.privacy.map((p) => h('div', { style: { marginTop: '4px' } }, p))), h('span.badge.ok', icon('shield', 12), '无数据收集')),
+        row('推荐与赞助', A.SPONSOR_TEXT, h('span.badge.ok', icon('heart', 12), '没有收赞助')),
         row(A.t('setup.rerun'), A.t('setup.rerunDesc'), h('button.btn.sm', { onclick: () => A.setup.open() }, icon('sparkles', 14), A.t('setup.rerunBtn'))),
         row('还原启动器', '设置恢复默认、清掉启动器的记录，回到刚安装的状态；也可以连游戏和存档一起清理（移到回收站）', h('button.btn.sm.danger', { onclick: () => A.resetLauncher() }, icon('history', 14), '还原…')),
         row('免责声明', '开源、免费的第三方启动器，与 Microsoft / Mojang 无关', h('button.btn.sm', { onclick: () => A.disclaimer({ force: true }) }, icon('file', 14), '查看免责声明')),
@@ -447,8 +605,8 @@
       { id: 'general', label: '常规', icon: 'settings', groups: [G.launcher, G.music, G.ms] },
       { id: 'look', label: '外观', icon: 'palette', groups: [G.look, G.bg] },
       { id: 'game', label: '游戏', icon: 'gamepad', groups: [G.game, G.sync, G.memory, G.java] },
-      { id: 'download', label: '下载', icon: 'download', groups: [G.download, G.cf, G.mcmod] },
-      { id: 'data', label: '数据', icon: 'folder', groups: [G.storage, G.backup, G.cache, G.logs] },
+      { id: 'download', label: '下载与联网服务', icon: 'download', groups: [G.download, G.cf, G.p2p, G.translate, G.mcmod] },
+      { id: 'data', label: '数据与备份', icon: 'folder', groups: [G.storage, G.backup, G.cache, G.logs] },
       { id: 'a11y', label: '无障碍', icon: 'eye', groups: [G.a11y] },
       { id: 'about', label: '关于', icon: 'info', groups: [G.about] },
     ]);

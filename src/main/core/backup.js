@@ -568,4 +568,4 @@ async function auto(id, reason, task) {
   }
 }
 
-module.exports = { dirSize, TYPES, AUTO_REASONS, SETTINGS_FILES, worlds, create, list, restore, undoRestore, remove, deleteWorld, prune, usage, clean, auto, root, dirOf };
+module.exports = { dirSize, TYPES, AUTO_REASONS, SETTINGS_FILES, worlds, create, list, restore, undoRestore, remove, deleteWorld, prune, usage, clean, auto, root, dirOf, allEntries };

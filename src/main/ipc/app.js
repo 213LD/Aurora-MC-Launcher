@@ -14,6 +14,7 @@ const news = require('../core/news');
 const reset = require('../core/reset');
 const backup = require('../core/backup');
 const location = require('../engine/location');
+const issuelink = require('../engine/issuelink');
 const placecheck = require('../core/placecheck');
 const gamelock = require('../core/gamelock');
 const jsonStore = require('../engine/jsonstore');
@@ -196,6 +197,7 @@ function register() {
     if (u && (u.protocol === 'https:' || u.protocol === 'http:')) return shell.openExternal(u.href);
     throw new Error('仅支持网页链接');
   });
+  handle('logs:openIssue', (kind) => shell.openExternal(issuelink.issueUrl(typeof kind === 'string' ? kind : 'choose')));
   handle('dialog:folder', async (title, defaultPath) => {
     const r = await dialog.showOpenDialog(getWin(), { title, defaultPath, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];

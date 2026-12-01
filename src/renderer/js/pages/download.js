@@ -11,6 +11,7 @@
   let listEl;
   let heroEl;
   let renderTabsRef = null;
+  let pendingParams = null;
 
   function build() {
     root = $('#page-download');
@@ -19,7 +20,7 @@
     const renderTabs = () => {
       const running = [...state.tasks.values()].filter((t) => t.status === 'running' && A.tasks.isDownload(t)).length;
       A.mount(tabs, [
-        ['game', '游戏版本', 'box'], ['modpack', '整合包', 'layers'], ['mod', 'Mod', 'puzzle'], ['resourcepack', '资源包', 'image'], ['shader', '光影', 'sun'], ['tasks', '下载管理', 'download'],
+        ['game', '游戏版本', 'box'], ['modpack', '整合包', 'layers'], ['mod', 'Mod', 'puzzle'], ['plugin', '插件', 'server'], ['resourcepack', '资源包', 'image'], ['shader', '光影', 'sun'], ['tasks', '下载管理', 'download'],
       ].map(([id, label, ic]) => h('button', { class: `tab ${tab === id ? 'on' : ''} ${id === 'tasks' ? 'tab-right' : ''}`, onclick: () => { tab = id; renderTabs(); renderTab(); } },
         icon(ic, 16), label, id === 'tasks' && running ? h('span.nav-badge', { style: { marginLeft: '2px' } }, running) : null)));
     };
@@ -27,16 +28,18 @@
     renderTabs();
     A.mount(root, h('div.page-inner',
       h('div.page-head',
-        h('div', h('h1', '下载中心'), h('p', '从 Mojang 官方源 / BMCLAPI 镜像下载游戏，从 Modrinth 和 CurseForge 获取整合包、Mod 与资源')),
+        h('div', h('h1', '下载中心'), h('p', '从 Mojang 官方源 / BMCLAPI 镜像下载游戏，从 Modrinth 和 CurseForge 获取整合包、Mod、插件与资源')),
         h('div.actions', h('button.btn', { onclick: () => A.importModpackFile() }, icon('import', 16), t('term.importPack')))),
       tabs, content));
     renderTab();
   }
 
   function renderTab() {
+    const p = pendingParams;
+    pendingParams = null;
     if (tab === 'game') renderGame();
     else if (tab === 'tasks') renderManager();
-    else A.resources.render(content, tab);
+    else A.resources.render(content, tab, p);
   }
 
   // ───────────── 下载管理 ─────────────
@@ -233,6 +236,7 @@
 
     async function selectLoader(type) {
       loaderType = type;
+      srvBlk.refresh();
       loaderVer = null;
       renderCards();
       apiWrap.classList.toggle('hidden', !(type === 'fabric' || type === 'quilt' || type === 'legacyfabric'));
@@ -291,6 +295,8 @@
       validate();
     }
 
+    // 同时建一个服务端：纯净版、纯净版+ 给原版和插件服；装了 Mod 加载器的全都能选（Legacy Fabric 还不能建服务端）
+    const srvBlk = A.serverWizard.serverBlock(() => (!loaderType || loaderType === 'vanillaplus' ? 'vanilla' : ['fabric', 'quilt', 'forge', 'neoforge'].includes(loaderType) ? loaderType : null), { mcOf: () => mc });
     modalRef = A.modal({
       title: `安装 Minecraft ${mc}`,
       subtitle: entry ? `${A.TYPE_NAMES[entry.type] || entry.type} · 发布于 ${A.fmtDate(entry.releaseTime)}` : '',
@@ -306,6 +312,7 @@
         extrasWrap,
         debugWrap,
         h('div.field', h('label', '存档'), iso.el),
+        h('div.field', srvBlk.el),
         h('div.field', h('label', '名称'), nameInput, nameErr, h('div.hint', `安装后显示在${t('term.profile')}中的名称，可以随时修改`))),
       actions: [
         { label: t('common.cancel'), kind: 'ghost' },
@@ -317,7 +324,7 @@
             const isolation = iso.get();
             if (loaderType === 'vanillaplus') {
               if (!vp || !vp.ready()) { A.toast({ level: 'warn', text: '正在检查可用的 Mod，请稍候' }); return false; }
-              await api('vanillaplus:install', { mc, name, ...vp.get(), isolation, nostalgia: dopts.nostalgia || null });
+              await api('vanillaplus:install', { mc, name, ...vp.get(), isolation, nostalgia: dopts.nostalgia || null, withServer: srvBlk.get() });
               A.toast({ level: 'info', title: `已开始安装${t('term.vanillaPlus')}`, text: `${A.nm(name)}：${vp.summary()}` });
               A.setConfig({ selectedVersion: name });
               return true;
@@ -326,6 +333,8 @@
             if (loaderType && loaderVer) opts.loader = { type: loaderType, version: loaderVer.version, full: loaderVer.full };
             if (['fabric', 'quilt', 'legacyfabric'].includes(loaderType)) opts.fabricApi = apiToggle.get();
             if (opts.loader) opts.autoDebug = debugToggle.get();
+            const srv = srvBlk.get();
+            if (srv) opts.withServer = srv;
             await api('versions:install', opts);
             A.toast({ level: 'info', title: '已开始安装', text: `${A.nm(name)}，可在右上角查看进度` });
             if (!state.config.selectedVersion || !state.installed.length || dopts.asProfile) A.setConfig({ selectedVersion: name });
@@ -347,7 +356,7 @@
       installDialog(params.install);
       return;
     }
-    if (params && params.tab) { tab = params.tab; build(); return; }
+    if (params && params.tab) { tab = params.tab; pendingParams = params; build(); return; }
     if (tab !== 'game') return;
     if (tab === 'game') { renderHero(); renderList(); }
   }

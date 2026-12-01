@@ -41,7 +41,8 @@ async function status(id) {
     const java = javas.find((j) => j.path === chosen || j.javaw === chosen) || await javaMgr.probe(path.dirname(path.dirname(chosen)), '手动');
     return { req, component, from: manual ? 'profile' : 'global', path: chosen, java, problem: java ? fit(java.major, req.major) : 'missing' };
   }
-  const java = javaMgr.pick(javas, req, { strict: true });
+  const autoDl = config.get().java.autoDownload !== false;
+  const java = javaMgr.pick(javas, req, { strict: true }) || (!autoDl && req.major > 8 ? javaMgr.pick(javas, req) : null);
   return { req, component, from: 'auto', java, problem: java ? '' : 'none' };
 }
 

@@ -21,6 +21,7 @@ const ID_ALIAS = {
   jei: 'jei', rei: 'rei', roughlyenoughitems: 'rei', modmenu: 'modmenu', indium: 'indium', terrablender: 'terrablender',
   citadel: 'citadel', moonlight: 'moonlight', collective: 'collective', creativecore: 'creativecore', yungsapi: 'yungs-api',
   ferritecore: 'ferrite-core', entityculling: 'entityculling', lithium: 'lithium', 'zeta': 'zeta', 'kambrik': 'kambrik',
+  irons_lib: 'irons-lib', mezz_config: 'mezzconfig',
 };
 
 // 已知的硬冲突（Mod ID）
@@ -116,8 +117,120 @@ function semverMatch(ranges, mc) {
   });
 }
 
+const MAVEN_QUALIFIERS = { alpha: 0, beta: 1, milestone: 2, rc: 3, cr: 3, snapshot: 4, '': 5, ga: 5, final: 5, release: 5, sp: 6 };
+const MAVEN_ALIASES = { a: 'alpha', b: 'beta', m: 'milestone' };
+
+/** Apache Maven ComparableVersion 解析（支持 Forge 常见的 1.20.1-2.4.0、四段号、rc/snapshot 等） */
+function parseMavenVer(raw) {
+  const s = String(raw == null ? '' : raw).trim().replace(/^v(?=\d)/i, '').toLowerCase();
+  if (!s) return null;
+  const root = [];
+  let cur = root;
+  const stack = [root];
+  let start = 0;
+  let isDigit = false;
+  const pushItem = (item) => { if (item) cur.push(item); };
+  const qItem = (q, followedByDigit) => {
+    const key = followedByDigit && MAVEN_ALIASES[q] ? MAVEN_ALIASES[q] : q;
+    return key in MAVEN_QUALIFIERS ? { t: 'q', r: MAVEN_QUALIFIERS[key] } : { t: 's', v: key };
+  };
+  const normalize = (list) => {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const it = list[i];
+      if (it.t === 'l') {
+        normalize(it.v);
+        if (!it.v.length) list.splice(i, 1);
+        else if (i === list.length - 1) continue;
+        else break;
+      } else if ((it.t === 'i' && it.v === 0) || (it.t === 'q' && it.r === 5)) {
+        list.splice(i, 1);
+      } else break;
+    }
+  };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '.') {
+      if (i === start) pushItem({ t: 'i', v: 0 });
+      else if (isDigit) pushItem({ t: 'i', v: Number(s.slice(start, i)) });
+      else pushItem(qItem(s.slice(start, i), false));
+      start = i + 1;
+    } else if (c === '-' || c === '+' || c === '_') {
+      if (i === start) pushItem({ t: 'i', v: 0 });
+      else if (isDigit) pushItem({ t: 'i', v: Number(s.slice(start, i)) });
+      else pushItem(qItem(s.slice(start, i), false));
+      const sub = [];
+      pushItem({ t: 'l', v: sub });
+      cur = sub;
+      stack.push(sub);
+      start = i + 1;
+    } else if (c >= '0' && c <= '9') {
+      if (!isDigit && i > start) {
+        pushItem(qItem(s.slice(start, i), true));
+        const sub = [];
+        pushItem({ t: 'l', v: sub });
+        cur = sub;
+        stack.push(sub);
+        start = i;
+      }
+      isDigit = true;
+    } else {
+      if (isDigit && i > start) {
+        pushItem({ t: 'i', v: Number(s.slice(start, i)) });
+        const sub = [];
+        pushItem({ t: 'l', v: sub });
+        cur = sub;
+        stack.push(sub);
+        start = i;
+      }
+      isDigit = false;
+    }
+  }
+  if (s.length > start) {
+    if (isDigit) pushItem({ t: 'i', v: Number(s.slice(start)) });
+    else pushItem(qItem(s.slice(start), false));
+  }
+  normalize(root);
+  return root.length ? root : [{ t: 'i', v: 0 }];
+}
+
+function cmpMavenItem(a, b) {
+  if (!a && !b) return 0;
+  if (!a) return -cmpMavenItem(b, null);
+  if (!b) {
+    if (a.t === 'i') return a.v === 0 ? 0 : 1;
+    if (a.t === 's') return 1;
+    if (a.t === 'q') return a.r - 5;
+    return cmpMavenList(a.v, []);
+  }
+  if (a.t === 'i') {
+    if (b.t === 'i') return a.v - b.v;
+    return 1;
+  }
+  if (a.t === 'l') {
+    if (b.t === 'i') return -1;
+    if (b.t === 'l') return cmpMavenList(a.v, b.v);
+    return 1;
+  }
+  if (b.t === 'i' || b.t === 'l') return -1;
+  if (a.t === 'q' && b.t === 'q') return a.r - b.r;
+  if (a.t === 'q') return -1;
+  if (b.t === 'q') return 1;
+  return a.v < b.v ? -1 : a.v > b.v ? 1 : 0;
+}
+
+function cmpMavenList(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const r = cmpMavenItem(a[i] || null, b[i] || null);
+    if (r !== 0) return r;
+  }
+  return 0;
+}
+
+const cmpMavenVer = (a, b) => cmpMavenList(a, b);
+
 function mavenMatch(ranges, mc) {
-  const v = parseVer(mc);
+  const v = parseMavenVer(mc);
+  if (!v) return false;
   return ranges.some((r) => {
     const s = String(r).replace(/\s/g, '');
     if (!s || s === '*') return true;
@@ -127,10 +240,10 @@ function mavenMatch(ranges, mc) {
       const lowInc = g[0] === '[';
       const highInc = g[g.length - 1] === ']';
       const inner = g.slice(1, -1);
-      if (!inner.includes(',')) { const t = parseVer(inner); return !t || cmp(v, t) === 0; }
+      if (!inner.includes(',')) { const t = parseMavenVer(inner); return !t || cmpMavenVer(v, t) === 0; }
       const [lo, hi] = inner.split(',');
-      if (lo) { const t = parseVer(lo); if (t && (lowInc ? cmp(v, t) < 0 : cmp(v, t) <= 0)) return false; }
-      if (hi) { const t = parseVer(hi); if (t && (highInc ? cmp(v, t) > 0 : cmp(v, t) >= 0)) return false; }
+      if (lo) { const t = parseMavenVer(lo); if (t && (lowInc ? cmpMavenVer(v, t) < 0 : cmpMavenVer(v, t) <= 0)) return false; }
+      if (hi) { const t = parseMavenVer(hi); if (t && (highInc ? cmpMavenVer(v, t) > 0 : cmpMavenVer(v, t) >= 0)) return false; }
       return true;
     });
   });
@@ -170,7 +283,7 @@ function section(m, loader, mc) {
 /** 判断一个 Mod 的版本是否落在声明的范围内；无法解析的版本不视为命中（避免误报） */
 function versionInRanges(ranges, version, kind) {
   if (!ranges || !ranges.length || ranges.some((r) => !r || String(r).trim() === '*')) return true;
-  if (!version || !parseVer(version)) return false;
+  if (!version || (kind === 'maven' ? !parseMavenVer(version) : !parseVer(version))) return false;
   try {
     return kind === 'maven' ? mavenMatch(ranges, version) : semverMatch(ranges, version);
   } catch { return false; }
@@ -189,4 +302,4 @@ function rangeText(ranges) {
   return (ranges || []).map(one).join(' 或 ');
 }
 
-module.exports = { BUILTIN, ID_ALIAS, KNOWN_CONFLICTS, LOADER_NAMES, compatibleLoaders, mcMatches, modLabel, parseVer, rangeText, section, versionInRanges };
+module.exports = { BUILTIN, ID_ALIAS, KNOWN_CONFLICTS, LOADER_NAMES, compatibleLoaders, mcMatches, modLabel, parseVer, parseMavenVer, cmpMavenVer, rangeText, section, versionInRanges };

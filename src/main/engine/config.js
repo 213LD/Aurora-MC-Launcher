@@ -9,6 +9,7 @@ const { readJsonSync } = require('./util');
 const store = require('./jsonstore');
 const paths = require('./paths');
 const location = require('./location');
+const secret = require('./secret');
 const BRAND = require('../../shared/brand');
 
 const DEFAULTS = {
@@ -89,17 +90,76 @@ const DEFAULTS = {
   tips: {},
   // 终极彩蛋「Minecraft doesn't need you」（1.5.16）：done 是打败末影龙的时间；只触发一次，一键还原 / 恢复默认后清掉
   ultimate: { done: '' },
-  // 存档与设置备份：启动前备份存档（默认关）、改 Mod 前备份 Mod 和配置（默认开）、每个配置每种自动备份保留几份、自动备份总大小上限（GB）
-  backup: { beforeLaunch: false, beforeModChange: true, keepAuto: 5, maxTotalGB: 20 },
+  // 存档与设置备份：启动前备份存档（默认关）、改 Mod 前备份 Mod 和配置（默认开）、每个配置每种自动备份保留几份、客户端自动备份上限（GB）、单 Mod 旧版保留规则、全部备份总占用上限（GB）
+  backup: { beforeLaunch: false, beforeModChange: true, keepAuto: 5, maxTotalGB: 20, modRevKeep: 3, modRevDays: 30, modRevMaxGB: 1, maxAllGB: 40 },
+  // 服务端备份（存在各服务端目录内 aurora-backups/）：每个服务端自动备份保留几份、单个服务端自动备份空间上限（GB）
+  serverBackup: { keepAuto: 5, maxPerServerGB: 10 },
   // 皮肤：「启动后关闭启动器」遇到本地皮肤服务时怎么办 ask | keep | close
   skin: { closeChoice: 'ask' },
+  // 一键联机：房主是正版时允许离线玩家进入、让路由器自动开端口（UPnP）、自己加的节点、用不用默认的社区节点、
+  // 这台电脑在联机协议里的标识（第一次用时生成）
+  p2p: { allowOffline: true, upnp: true, nodes: [], defaultNodes: true, machineId: '' },
+  // 插件介绍的在线翻译：点了才发；第一次点时说明会发到哪里（noticeSeen）；要密钥的几家（azure、deepl、baidu）密钥玩家自己填
+  translate: { engine: 'google', noticeSeen: '', keys: {} },
   configVersion: 5,
 };
 
 let data = null;
 const appVersion = () => { try { return require('electron').app.getVersion(); } catch { return ''; } };
 let saveTimer = null;
+let resetBakNext = false;
 const listeners = new Set();
+
+const TRANSLATE_SECRET_FIELDS = ['key', 'secret', 'apiKey'];
+
+function packSecrets(d) {
+  const out = { ...d };
+  if (isObj(d.curseforge) && d.curseforge.apiKey) out.curseforge = { ...d.curseforge, apiKey: secret.encrypt(d.curseforge.apiKey) };
+  if (isObj(d.translate) && isObj(d.translate.keys)) {
+    const keys = {};
+    for (const [eng, cfg] of Object.entries(d.translate.keys)) {
+      if (!isObj(cfg)) { keys[eng] = cfg; continue; }
+      const next = { ...cfg };
+      for (const f of TRANSLATE_SECRET_FIELDS) {
+        if (typeof next[f] === 'string' && next[f]) next[f] = secret.encrypt(next[f]);
+      }
+      keys[eng] = next;
+    }
+    out.translate = { ...d.translate, keys };
+  }
+  return out;
+}
+
+function unpackSecrets(d) {
+  let migrated = false;
+  const out = { ...d };
+  if (isObj(d.curseforge) && typeof d.curseforge.apiKey === 'string' && d.curseforge.apiKey) {
+    if (secret.needsUpgrade(d.curseforge.apiKey)) migrated = true;
+    out.curseforge = { ...d.curseforge, apiKey: secret.decrypt(d.curseforge.apiKey, { allowPlain: true }) };
+  }
+  if (isObj(d.translate) && isObj(d.translate.keys)) {
+    const keys = {};
+    for (const [eng, cfg] of Object.entries(d.translate.keys)) {
+      if (!isObj(cfg)) { keys[eng] = cfg; continue; }
+      const next = { ...cfg };
+      for (const f of TRANSLATE_SECRET_FIELDS) {
+        if (typeof next[f] === 'string' && next[f]) {
+          if (secret.needsUpgrade(next[f])) migrated = true;
+          next[f] = secret.decrypt(next[f], { allowPlain: true });
+        }
+      }
+      keys[eng] = next;
+    }
+    out.translate = { ...d.translate, keys };
+  }
+  return { data: out, migrated };
+}
+
+const packForDisk = (d) => packSecrets(location.pack(d));
+function unpackFromDisk(raw) {
+  const { data: u, migrated } = unpackSecrets(raw);
+  return { data: location.unpack(u), migrated };
+}
 // 设置文件读不了（被占着）时这次运行不写回，免得用默认值盖掉玩家原来的设置（1.10.7）
 let writeBlocked = false;
 const LABEL = '设置';
@@ -142,7 +202,8 @@ function load() {
   const r = store.loadSync(file(), { label: LABEL });
   writeBlocked = r.status === 'busy';
   const raw = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data : {};
-  const saved = keepShape(DEFAULTS, location.unpack(raw));
+  const { data: unpacked, migrated } = unpackFromDisk(raw);
+  const saved = keepShape(DEFAULTS, unpacked);
   const fresh = !Object.keys(saved).length;
   data = merge(DEFAULTS, saved);
   // rc3 以前音效没有单独的音量，跟着背景音乐的音量：老用户第一次读到时沿用那个音量，听起来不变
@@ -173,8 +234,9 @@ function load() {
   if (fresh) data.news.seenLauncher = appVersion();
   if (!data.gameDir) data.gameDir = process.env.AURORA_GAME_DIR || paths.defaultGameDir();
   if (!data.clientToken) data.clientToken = crypto.randomUUID().replace(/-/g, '');
-  // 读出来补齐、升级以后和文件里的一样就不写：以前每次启动（还读了两遍）都重写一次，.bak 也跟着被换成同一份
-  if (r.status !== 'ok' || JSON.stringify(location.pack(data)) !== JSON.stringify(raw)) save();
+  // 读出来补齐、升级以后和文件里的一样就不写：加密后的随机 IV 每次不同，只按明文形状与迁出状态比
+  if (migrated) resetBakNext = true;
+  if (r.status !== 'ok' || migrated || JSON.stringify(location.pack(data)) !== JSON.stringify(location.pack(unpacked))) save();
   return data;
 }
 
@@ -185,6 +247,7 @@ function get() {
 
 function set(patch) {
   get();
+  if (patch && (patch.curseforge || (patch.translate && patch.translate.keys))) resetBakNext = true;
   data = merge(data, patch);
   save();
   for (const l of listeners) { try { l(data, patch); } catch { /* ignore */ } }
@@ -201,10 +264,10 @@ async function debugAction(action) {
   if (action === 'restore') {
     const b = readJsonSync(backupFile(), null);
     if (!b) throw new Error('没有备份可以还原');
-    data = merge(DEFAULTS, location.unpack(b));
+    data = merge(DEFAULTS, unpackFromDisk(b).data);
   } else {
     const tmp = `${backupFile()}.aurora-tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(location.pack(data), null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(packForDisk(data), null, 2));
     fs.renameSync(tmp, backupFile());
     if (action === 'reset') {
       const keep = Object.fromEntries(KEEP_ON_RESET.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]));
@@ -271,12 +334,15 @@ let failures = 0;
 async function flush() {
   clearTimeout(saveTimer);
   if (writeBlocked) return false;
+  const resetBak = resetBakNext;
+  resetBakNext = false;
   try {
-    await store.write(file(), location.pack(data), { label: LABEL });
+    await store.write(file(), packForDisk(data), { label: LABEL, resetBak });
     if (failures) store.writeRecovered(LABEL, file());
     failures = 0;
     return true;
   } catch (e) {
+    if (resetBak) resetBakNext = true;
     console.error('[config] save failed', e);
     failures++;
     if (failures === 2) store.writeFailed(LABEL, file());

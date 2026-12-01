@@ -29,14 +29,71 @@
     };
     renderTarget();
 
+    // 要建服务端（只建服务端 / 两个都建）：名字、服主（可留空），两个都建时还能选服务端类型（插件服、原版会丢掉 Mod）
+    const target2 = p.target || 'client';
+    const wantServer = target2 === 'server' || target2 === 'both';
+    const rawSrvSource = p.name || K.defaultName();
+    const srvNameSanitized = /[!+]/.test(rawSrvSource);
+    const cleanSrvBase = (s) => String(s || '').replace(/\+/g, 'Plus').replace(/!/g, '').replace(/\s+/g, ' ').trim() || '服务端';
+    const baseSrv = cleanSrvBase(rawSrvSource);
+    const srvName = h('input.input', { value: p.serverName || (target2 === 'server' ? baseSrv : `${baseSrv}-服务端`), 'aria-label': '服务端名字', oninput: (e) => { p.serverName = e.target.value; save(); } });
+    const srvErr = h('div.err.hidden');
+    if (p.serverOwner === undefined) {
+      const accName = ((A.currentAccount && A.currentAccount()) || {}).name || '';
+      p.serverOwner = /^[A-Za-z0-9_]{1,16}$/.test(accName) ? accName : '';
+    }
+    const srvOwner = h('input.input', { value: p.serverOwner, placeholder: '可留空，填你的玩家名', 'aria-label': '服主的玩家名', spellcheck: 'false', oninput: (e) => { p.serverOwner = e.target.value.trim(); save(); } });
+    const srvOwnerErr = h('div.err.hidden');
+    const srvTypes = [p.loader, 'paper', 'purpur', ...(p.loader === 'quilt' ? [] : ['arclight']), ...(p.loader === 'forge' ? ['mohist'] : []), 'vanilla'];
+    if (!srvTypes.includes(p.serverType)) p.serverType = p.loader;
+    const srvBox = h('div');
+    const renderSrv = () => A.mount(srvBox,
+      h('div', { style: { maxWidth: '460px' } },
+        h('div.field', h('label', '服务端名字'), srvName, srvErr,
+          h('div.hint', target2 === 'server' ? `装 ${A.LOADERS[p.loader].name} 服务端，清单里服务端要的 Mod 一起装好；只装在客户端的（光影、小地图……）不放` : '配置装好后接着建：能放进服务端的 Mod 自动复制过去，只装在客户端的不放'),
+          srvNameSanitized ? h('div.hint', '提示：原配置名含 + 或 !，已自动替换为 Plus 或移除（Paper、Spigot、Arclight 等服务端不支持路径含 ! 或 +，否则无法启动）') : null),
+        h('div.field', h('label', '服主（管理员，可选）'), srvOwner, srvOwnerErr,
+          h('div.hint', '第一次开服开好后自动设成管理员（OP）；可以留空不填，开服后也能在服务端「玩家」页签随时设置'))),
+      target2 === 'both' ? h('div.choices.pl-srv-types', srvTypes.map((tp) => A.choice({
+        title: tp === p.loader ? `Mod 服（${A.LOADERS[p.loader].name}）` : (A.LOADERS[tp] || {}).name || ({ paper: 'Paper 插件服', purpur: 'Purpur 插件服', arclight: '混合端 Arclight', mohist: '混合端 Mohist', vanilla: '原版服务端' })[tp] || tp,
+        desc: tp === p.loader ? '和这个配置一样的 Mod（只装在客户端的不放）' : tp === 'vanilla' ? '不带 Mod' : ['arclight', 'mohist'].includes(tp) ? 'Mod + 插件，不稳定' : '不带 Mod，可以装插件',
+        on: p.serverType === tp, badge: tp === p.loader ? h('span.badge.accent', '推荐') : ['arclight', 'mohist'].includes(tp) ? h('span.badge.warn', '不稳定') : null,
+        onClick: () => { p.serverType = tp; save(); renderSrv(); },
+      }))) : null,
+      target2 === 'both' && ['paper', 'purpur', 'vanilla'].includes(p.serverType) ? A.alert({ level: 'warn', compact: true, className: 'srv-wz-gap', text: '这种服务端里不会有这个配置的 Mod：你和朋友进服时要用原版或者只装了客户端 Mod（小地图、光影这类）的配置。游戏配置里的 Mod 不会动。' }) : null);
+    if (wantServer) renderSrv();
+    const srvProblem = () => {
+      const n = srvName.value.trim();
+      const msg = !n ? '要给服务端起个名字' : /[!+]/.test(n) ? '服务端名字不能包含 ! 或 +' : A.nameProblem(n) || '';
+      srvErr.textContent = msg; srvErr.classList.toggle('hidden', !msg);
+      const ow = srvOwner.value.trim();
+      const omsg = ow && !/^[A-Za-z0-9_]{1,16}$/.test(ow) ? '服主的玩家名只能是 1~16 个字母、数字、下划线' : '';
+      srvOwnerErr.textContent = omsg; srvOwnerErr.classList.toggle('hidden', !omsg);
+      return msg || omsg;
+    };
+
     const progress = h('div.install-progress.hidden');
     const extras = A.extraMods({ mc: p.mc, loader: p.loader, compact: true });
     // 配置好清单以后两个选项（1.10.1）：跳过测试直接保存成游戏配置，或保存后马上测试启动。装好就算走完整个配置流程
-    const btn = h('button.btn.primary.lg', { onclick: () => start('test') }, icon('play', 18), p.profileId ? '重新同步并测试启动' : '完成并测试启动');
-    const skipBtn = h('button.btn.lg', { onclick: () => start('skip') }, icon('download', 18), p.profileId ? '重新同步，跳过测试' : '跳过启动测试，保存配置');
+    const serverOnly = (p.target || 'client') === 'server';
+    const btn = h('button.btn.primary.lg', { onclick: () => start('test') }, icon('play', 18), serverOnly ? '建服务端并试开一次' : p.profileId ? '重新同步并测试启动' : '完成并测试启动');
+    const skipBtn = h('button.btn.lg', { onclick: () => start('skip') }, icon('download', 18), serverOnly ? '建服务端，不试开' : p.profileId ? '重新同步，跳过测试' : '跳过启动测试，保存配置');
 
     async function start(after) {
       P.afterInstall = after;
+      if (wantServer && srvProblem()) return;
+      // 只建服务端：不建游戏配置，直接装 Mod 服、下服务端要的 Mod
+      if (target2 === 'server') {
+        btn.disabled = true; skipBtn.disabled = true;
+        try {
+          P.installTaskId = await api('servers:createFromPlan', { name: srvName.value.trim(), plan: { mc: p.mc, loader: p.loader }, resolved: r, memory: 'auto', owner: srvOwner.value.trim() });
+          P.installTarget = srvName.value.trim(); P.installKind = 'server';
+          progress.classList.remove('hidden');
+          renderProgress();
+        } catch (e) { btn.disabled = false; skipBtn.disabled = false; A.errorToast('没能开始建服务端', e); }
+        return;
+      }
+      P.installKind = 'profile';
       const target = mode === 'new' ? { mode: 'new', name: nameIn.value.trim() } : { mode: 'existing', versionId: existing };
       if (mode === 'new') {
         const n = target.name;
@@ -47,7 +104,8 @@
       } else if (!existing) return;
       btn.disabled = true; skipBtn.disabled = true;
       try {
-        P.installTaskId = await api('planner:install', { plan: { id: p.id, name: p.name || K.defaultName(), mc: p.mc, loader: p.loader, styles: p.styles, items: p.items.map(K.minimal) }, resolved: r, target, extras: extras.get() });
+        P.installTaskId = await api('planner:install', { plan: { id: p.id, name: p.name || K.defaultName(), mc: p.mc, loader: p.loader, styles: p.styles, items: p.items.map(K.minimal) }, resolved: r, target, extras: extras.get(),
+          server: target2 === 'both' ? { name: srvName.value.trim(), type: p.serverType || p.loader, owner: srvOwner.value.trim() } : null });
         P.installTarget = target.mode === 'new' ? target.name : target.versionId;
         progress.classList.remove('hidden');
         renderProgress();
@@ -63,8 +121,9 @@
             h('div.muted', `Minecraft ${p.mc} · ${A.LOADERS[p.loader].name} · ${t.count} 个 Mod + ${t.deps} 个前置 · 约 ${A.fmtBytes(t.size)}`)),
           t.errors ? h('span.badge.crit', `${t.errors} 个未解决的冲突`) : h('span.badge.ok', icon('check', 12), '兼容性检查通过')),
         p.profileId ? A.alert({ level: 'ok', compact: true, className: 'done-banner', title: `已安装到「${p.profileId}」`, actions: [h('button.btn.sm', { onclick: () => K.goStep(4) }, '去测试')] }) : null),
-      h('div.pl-section', h('div.pl-label', '安装位置'), targetBox),
-      h('div.pl-section', h('div.pl-label', '额外 Mod', h('span.faint', { style: { fontWeight: 400, fontSize: '12.5px' } }, '自己的 jar 文件或其他想一起装的 Mod（可选）')), extras.el),
+      target2 === 'server' ? null : h('div.pl-section', h('div.pl-label', '安装位置'), targetBox),
+      wantServer ? h('div.pl-section', h('div.pl-label', target2 === 'server' ? '服务端' : '同时建的服务端'), srvBox) : null,
+      target2 === 'server' ? null : h('div.pl-section', h('div.pl-label', '额外 Mod', h('span.faint', { style: { fontWeight: 400, fontSize: '12.5px' } }, '自己的 jar 文件或其他想一起装的 Mod（可选）')), extras.el),
       progress,
       h('div.pl-foot',
         h('button.btn.ghost', { onclick: () => K.goStep(2) }, '上一步'),
@@ -101,7 +160,21 @@
       P.installTaskId = null;
       els.btn.disabled = false;
       if (els.skip) els.skip.disabled = false;
-      if (ok) {
+      if (ok && P.installKind === 'server') {
+        // 只建服务端：建好就算完成；试开在第 4 步
+        P.plan.serverId = P.installTarget;
+        P.plan.clientOnly = [];
+        api('servers:get', P.installTarget).then((d) => { P.plan.clientOnly = d.clientOnlyMods || []; save(); if (P.step === 4) K.renderServerTest(); }).catch(() => {}); // pitfall-ok：读不到就不列客户端 Mod
+        P.plan.done = true;
+        save();
+        const id = P.installTarget;
+        if (P.afterInstall === 'skip') {
+          setTimeout(() => {
+            A.toast({ level: 'ok', title: '服务端建好了', text: `「${A.nm(id)}」在侧边栏「服务端」里，开服后把地址发给朋友`, actions: [{ label: '去服务端', onClick: () => { A.go('servers'); A.serverUi.openServer(id); } }] });
+            K.startNew();
+          }, 600);
+        } else setTimeout(() => { K.goStep(4); K.runServerTest(); }, 600);
+      } else if (ok) {
         // 保存成游戏配置就算完成了整个配置流程：之后离开再回来是全新的第一步，不再提示「未完成」
         P.plan.profileId = P.installTarget;
         P.plan.done = true;

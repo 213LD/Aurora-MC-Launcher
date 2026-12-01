@@ -14,21 +14,30 @@ const PRESETS = [{ id: 'littleskin', name: 'LittleSkin', url: 'https://littleski
 const trimSlash = (u) => String(u || '').trim().replace(/\/+$/, '');
 
 /** 玩家填的地址 → API 根地址 + 元数据（服务器名、皮肤域名、公钥），元数据原文用来给 authlib-injector 预取 */
-// 不加密的 http：登录时密码会明文传过去。只认本机和局域网里的（自己搭的测试服务器），外面的要 https
-function assertSafeRoot(url) {
+// 不加密的 http：登录时密码会明文传过去。本机和局域网里的（自己搭的测试服务器）照常；
+// 外网的先报 YGG_HTTP，界面问玩家「仍然使用」才带着 allowHttp 再来（玩家自己决定，只提醒不挡）
+function assertSafeRoot(url, { allowHttp = false } = {}) {
   let u;
   try { u = new URL(url); } catch { throw new Error('认证服务器地址格式不对'); }
-  if (u.protocol === 'https:') return;
+  if (u.protocol === 'https:') return false;
+  if (u.protocol !== 'http:') throw new Error('认证服务器地址要以 https:// 或 http:// 开头');
   const h = u.hostname.replace(/^\[|\]$/g, '');
   const local = /^(localhost|127\.\d+\.\d+\.\d+|::1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.test(h) || /\.local$/i.test(h);
-  if (u.protocol !== 'http:' || !local) throw new Error('这个认证服务器用的是不加密的 http，登录时密码会明文传出去。请换成 https 开头的地址（本机、局域网里的服务器可以用 http）');
+  if (local) return false;
+  if (!allowHttp) {
+    throw Object.assign(new Error('这个服务器不加密，登录时密码会明文传出去'), {
+      reason: { code: 'YGG_HTTP', message: '这个服务器不加密，登录时密码会明文传出去', hint: '能用 https 开头的地址就换成 https；确定要用的话点「仍然使用」' },
+    });
+  }
+  return true;
 }
 
-async function resolve(input) {
+/** opts.allowHttp：玩家已经确认过用外网的 http 服务器 */
+async function resolve(input, { allowHttp = false } = {}) {
   let url = trimSlash(input);
   if (!url) throw new Error('请填写认证服务器地址');
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-  assertSafeRoot(url);
+  let insecure = assertSafeRoot(url, { allowHttp });
   let root = url;
   let text = '';
   for (let hop = 0; hop < 2; hop++) {
@@ -37,7 +46,8 @@ async function resolve(input) {
       const ali = res.headers.get('x-authlib-injector-api-location');
       if (ali && hop === 0) {
         const next = trimSlash(new URL(ali, root).href);
-        assertSafeRoot(next); // 服务器指过去的真正地址也要查：不能从 https 被带到明文的 http
+        // 服务器指过去的真正地址也要查：从 https 被带到外网的明文 http 时一样先问玩家
+        if (assertSafeRoot(next, { allowHttp })) insecure = true;
         if (next !== root) { root = next; continue; }
       }
       text = await res.text();
@@ -48,7 +58,7 @@ async function resolve(input) {
   let meta;
   try { meta = JSON.parse(text); } catch { throw new Error('这个地址不是 Yggdrasil 认证服务器（返回的不是 JSON）'); }
   if (!meta || !meta.meta || !meta.signaturePublickey) throw new Error('这个地址不是 authlib-injector 兼容的认证服务器（缺少元数据或公钥）');
-  return { root, name: meta.meta.serverName || new URL(root).host, homepage: (meta.meta.links || {}).homepage || '', prefetched: Buffer.from(text, 'utf8').toString('base64') };
+  return { root, name: meta.meta.serverName || new URL(root).host, homepage: (meta.meta.links || {}).homepage || '', prefetched: Buffer.from(text, 'utf8').toString('base64'), insecure };
 }
 
 /** 认证服务器的错误说成人话 */

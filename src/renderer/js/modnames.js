@@ -127,6 +127,60 @@ waystones|Waystones|传送石碑|传送石,指路石
 corpse|Corpse|遗体|
 gravestone-mod|Gravestone Mod|墓碑|
 carry-on|Carry On|搬运|
+luckperms|LuckPerms|LuckPerms 权限管理|lp,权限,权限组,权限管理
+essentialsx|EssentialsX|EssentialsX 基础命令合集|ess,基础命令,tpa,home,spawn
+essentials|Essentials|Essentials 基础命令|ess
+essentialsx-spawn|EssentialsX Spawn|EssentialsX 出生点|出生点
+coreprotect|CoreProtect|CoreProtect 方块审计与回档|co,回档,防熊,审计
+worldguard|WorldGuard|WorldGuard 区域保护|wg,区域保护
+griefprevention|GriefPrevention|GriefPrevention 领地保护|gp,领地,圈地,金铲子
+vault|Vault|Vault 经济权限接口|经济,前置,经济接口
+vaultunlocked|VaultUnlocked|VaultUnlocked 经济权限接口|经济接口
+viaversion|ViaVersion|ViaVersion 跨高版本进入|via,跨版本
+viabackwards|ViaBackwards|ViaBackwards 跨低版本进入|跨低版本
+viarewind|ViaRewind|ViaRewind 老版本兼容|
+geyser|Geyser|Geyser 基岩版互通|互通,基岩版
+floodgate|Floodgate|Floodgate 基岩版免正版进入|互通,基岩
+authmereloaded|AuthMeReloaded|AuthMe 登录密码|authme,登录,注册
+authme|AuthMe|AuthMe 登录密码|登录验证
+quickshop-hikari|QuickShop-Hikari|QuickShop 箱子商店|商店,箱子商店
+quickshop|QuickShop|QuickShop 箱子商店|商店
+tab-was-taken|TAB|TAB 玩家列表与计分板|tab,计分板
+bluemap|BlueMap|BlueMap 3D 网页地图|网页地图,3d地图
+squaremap|squaremap|squaremap 轻量网页地图|网页地图
+dynmap|Dynmap|Dynmap 卫星网页地图|网页地图,卫星地图
+pl3xmap|Pl3xMap|Pl3xMap 极速网页地图|网页地图
+placeholderapi|PlaceholderAPI|PlaceholderAPI 变量库|papi,变量
+protocollib|ProtocolLib|ProtocolLib 协议库|协议库
+multiverse-core|Multiverse-Core|Multiverse 多世界|mv,多世界
+skinsrestorer|SkinsRestorer|SkinsRestorer 离线服皮肤|皮肤,离线皮肤
+towny|Towny|Towny 城镇与国家|城镇
+residence|Residence|Residence 经典木锄领地|res,领地,圈地
+grimac|GrimAC|GrimAC 反作弊|反作弊,ac
+decentholograms|DecentHolograms|DecentHolograms 悬浮字|全息字,悬浮字
+groupmanager|GroupManager|GroupManager 权限管理|gm,权限,权限组
+permissionsex|PermissionsEx|PermissionsEx 权限管理|pex,权限
+sunlight|SunLight|SunLight 现代化综合基础|基础命令,经济
+huskhomes|HuskHomes|HuskHomes 跨服家与传送|传送,家
+fastasyncworldedit|FastAsyncWorldEdit|FAWE 快速创世神|fawe,创世神
+discordsrv|DiscordSRV|DiscordSRV 消息互通|
+citizens|Citizens|Citizens NPC|npc
+cmi|CMI|CMI 综合服务端管理|cmi,基础
+shopkeepers|Shopkeepers|Shopkeepers 村民交易商店|商店,村民
+chestsort|ChestSort|ChestSort 自动整理箱子|整理箱子
+axgraves|AxGraves|AxGraves 死亡墓碑|墓碑
+openinv|OpenInv|OpenInv 查看玩家背包|看背包
+flan|Flan|Flan 纯服务端领地|flan,领地,圈地
+ledger|Ledger|Ledger Fabric 方块回档审计|ledger,回档,防熊
+easyauth|EasyAuth|EasyAuth Fabric 离线登录|登录
+essential-commands|Essential Commands|Essential Commands Fabric 基础命令|基础命令,传送
+ftb-essentials|FTB Essentials|FTB 基础指令|ftb,基础命令,家
+ftb-chunks|FTB Chunks|FTB 领地与区块|ftb,领地,圈地
+ftb-ranks|FTB Ranks|FTB 权限组|ftb,权限
+open-parties-and-claims|Open Parties and Claims|OPAC 队伍与领地|opac,领地,组队
+servercore|ServerCore|ServerCore 服务端性能动态调控|性能优化
+viafabric|ViaFabric|ViaFabric 跨版本兼容|跨版本
+simple-login|Simple Login|Simple Login 登录保护|登录
 `;
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9一-鿿]/g, '');
   const LIST = RAW.trim().split('\n').map((line) => {
@@ -134,6 +188,7 @@ carry-on|Carry On|搬运|
     return { slug, en, zh, aliases: (alias || '').split(',').map((x) => x.trim()).filter(Boolean) };
   });
   const bySlug = new Map(LIST.map((x) => [x.slug, x]));
+  const byNormSlug = new Map(LIST.map((x) => [norm(x.slug), x]));
   const byTitle = new Map(LIST.map((x) => [norm(x.en), x]));
   const CJK = /[一-鿿]/;
 
@@ -164,7 +219,7 @@ carry-on|Carry On|搬运|
   /** 结果卡片上的中文名（没收录返回 ''） */
   function zhOf(p) {
     if (!p || !zhUi()) return '';
-    const e = bySlug.get(p.slug) || byTitle.get(norm(p.title));
+    const e = bySlug.get(p.slug) || byNormSlug.get(norm(p.slug)) || byTitle.get(norm(p.title));
     return e && e.zh !== e.en ? e.zh : '';
   }
 

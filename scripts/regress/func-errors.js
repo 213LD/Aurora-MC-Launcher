@@ -175,11 +175,19 @@ const SCENARIOS = {
       const t1 = Date.now();
       const ab = await net.request(url('/small'), { signal: ctrl.signal }).then(() => '发出去了', (e) => (e.cancelled ? '取消' : e.message));
       check('net', '已经取消的请求：马上报取消，不发出去', ab === '取消' && Date.now() - t1 < 500, ab);
-      // 外置登录的认证服务器：外网的明文 http 不收（密码会明文传出去）；本机、局域网的照常
+      // 外置登录的认证服务器：外网的明文 http 先问（YGG_HTTP），玩家确认（allowHttp）后照常去连；本机、局域网的不问
       const ygg = core('auth/yggdrasil');
-      const plain = await ygg.resolve('http://example.com/api/yggdrasil').then(() => '收下了', (e) => e.message);
+      const plain = await ygg.resolve('http://example.com/api/yggdrasil').then(() => ({ msg: '收下了' }), (e) => ({ msg: e.message, code: e.reason && e.reason.code }));
       const local = await ygg.resolve(url('/small')).then(() => '收下了', (e) => e.message);
-      check('net', '外置登录：外网的明文 http 认证服务器不收、说清楚原因；本机的 http 照常去连', /不加密的 http/.test(plain) && !/不加密的 http/.test(local), { plain, local });
+      check('net', '外置登录：外网的明文 http 先提醒（不加密、密码明文）；本机的 http 不提醒照常去连', plain.code === 'YGG_HTTP' && /不加密/.test(plain.msg) && !/不加密/.test(local), { plain, local });
+      // 确认以后：不再拦，真的去连（example.invalid 连不上，错误不是「不加密」）
+      const okd = await ygg.resolve('http://example.invalid/api/yggdrasil', { allowHttp: true }).then(() => '收下了', (e) => e.message);
+      check('net', '外置登录：玩家点了「仍然使用」以后照常去连外网的 http（不再提醒）', !/不加密/.test(okd), okd);
+      // ALI 从 https 指到外网的 http：同样先问；确认后带上 insecure，启动时不再问
+      const ali = await new Promise((res) => { const s2 = require('http').createServer((q, w) => { w.writeHead(200, { 'X-Authlib-Injector-API-Location': 'http://example.invalid/api' }); w.end('{}'); }); s2.listen(0, '127.0.0.1', () => res(s2)); });
+      const aliR = await ygg.resolve(`http://127.0.0.1:${ali.address().port}/`).then(() => ({ msg: '收下了' }), (e) => ({ msg: e.message, code: e.reason && e.reason.code }));
+      ali.close();
+      check('net', '外置登录：本机地址用 ALI 指到外网的 http，也先提醒', aliR.code === 'YGG_HTTP', aliR);
     } finally { srv.close(); }
   },
 
@@ -213,6 +221,17 @@ const SCENARIOS = {
     const walkAll = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkAll(path.join(d, e.name)) : [path.join(d, e.name)]));
     const leaked = hash ? walkAll(target).filter((f) => /\.(js|json|html|css|md|txt)$/.test(f) && fs.readFileSync(f, 'utf8').includes(hash)).map((f) => path.relative(target, f)) : ['内部版的 debugkey.js 里没找到哈希'];
     check('export', '调试菜单的密码哈希没有带出去，换成了空的替身', keyStub.includes('PUBLIC_STANDIN: true') && !/[0-9a-f]{64}/.test(keyStub) && !leaked.length, leaked);
+    const realIssue = fs.readFileSync(path.join(H.REPO, 'src/main/engine/issuelink.js'), 'utf8');
+    const privUrl = (realIssue.match(/https:\/\/github\.com\/[^\s'"]+/) || [''])[0];
+    const issueStub = has('src/main/engine/issuelink.js') ? fs.readFileSync(path.join(target, 'src/main/engine/issuelink.js'), 'utf8') : '';
+    const privLeaked = privUrl ? walkAll(target).filter((f) => /\.(js|json|html|css|md|txt|yml|yaml)$/.test(f) && fs.readFileSync(f, 'utf8').includes(privUrl)).map((f) => path.relative(target, f)) : ['内部版的 issuelink.js 里没找到私有仓库地址'];
+    check('export', '反馈链接换成了公开仓库替身，私人仓库地址没有带出去', issueStub.includes('PUBLIC_STANDIN: true') && !privLeaked.length, privLeaked);
+    const wfFile = '.github/workflows/pr-checks.yml';
+    const wf = has(wfFile) ? fs.readFileSync(path.join(target, wfFile), 'utf8') : '';
+    check('export', '公开仓导出带有治理模板、PR 检查与公开专用 CI（不带 push 触发）',
+      has('.github/ISSUE_TEMPLATE/1-crash.yml') && has('CONTRIBUTING.md') && has('scripts/pr-policy.js')
+      && !!wf && /\bpull_request:/.test(wf) && /\bworkflow_dispatch:/.test(wf) && !/^\s*push:/m.test(wf),
+      { hasWf: !!wf, hasTemplates: has('.github/ISSUE_TEMPLATE/1-crash.yml'), hasContrib: has('CONTRIBUTING.md'), hasPolicy: has('scripts/pr-policy.js') });
     check('export', '只在内部用的脚本没有带出去', !has('scripts/edition.js') && !has('scripts/export-public.js') && !has('src/edition'));
   },
 

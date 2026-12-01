@@ -40,7 +40,7 @@ The changes below alter the launcher's promises to players or what the launcher 
 
 ### Accounts and tokens
 
-- Microsoft and Xbox tokens, the Minecraft access token, and tokens from external login (Yggdrasil, authlib-injector) never go into logs, error messages, task records, crash reports, exported files or the interface; log exports go through `core/logredact.js` (added in 1.3.x).
+- Microsoft and Xbox tokens, the Minecraft access token, and tokens from external login (Yggdrasil, authlib-injector) never go into logs, error messages, task records, crash reports, exported files or the interface; log exports go through `core/logredact.js`.
 - Tokens are saved to disk only through `enc()` and `dec()` in `src/main/core/auth/accounts.js` (OS encryption when the system offers it).
 - A token goes only to the service that issued it: Microsoft and Xbox sign-in, Minecraft services, or the authentication server the player chose. An external-login password goes only to that server and is never saved.
 - A pull request that touches accounts says which functions a token passes through and which addresses it is sent to.

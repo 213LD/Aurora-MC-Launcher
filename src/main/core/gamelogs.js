@@ -17,6 +17,7 @@ const config = require('../engine/config');
 const store = require('../engine/jsonstore');
 const { writeFileSafe } = require('../engine/fileops');
 const { tagged } = require('./loglevel');
+const { redactText } = require('./logredact');
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const DAY = 86400000;
@@ -45,7 +46,7 @@ function begin(game) {
     game.logId = id;
     store.update(indexFile(), (idx) => {
       idx.items = (idx.items || []).filter((x) => x.id !== id);
-      idx.items.push({ id, file, versionId: game.versionId, startedAt: game.startedAt, state: 'running', test: !!game.test, account: game.account || '' });
+      idx.items.push({ id, file, versionId: game.versionId, startedAt: game.startedAt, state: 'running', test: !!game.test, account: game.account || '', ...(game.kind === 'server' ? { kind: 'server', server: game.server } : {}) });
       return idx;
     }, IDX).catch(() => {});
   } catch { /* 写不了日志不影响玩 */ }
@@ -167,14 +168,47 @@ async function prune() {
 }
 
 /**
- * 导出一整份（rc9）：直接复制存着的文件。以前界面用「读最后 N 行」的接口拼出来再存，
- * 那个接口最多给 20000 行，长日志前面的都没导出去，也没有提示
+ * 导出一整份：自动隐藏登录令牌等常见凭据后写到目标文件。
  */
 async function exportTo(id, dest) {
   const it = (await list()).find((x) => x.id === id);
   if (!it) throw new Error('这份日志已经不在了');
-  await writeFileSafe(dest, await fsp.readFile(fileOf(it)));
+  const raw = await fsp.readFile(fileOf(it), 'utf8');
+  await writeFileSafe(dest, redactText(raw), 'utf8');
   return dest;
+}
+
+/** 对已保存的客户端 / 服务端日志按需跑一次分析（即使退出代码是 0 也能查警告线索） */
+async function analyze(id) {
+  const it = (await list()).find((x) => x.id === id);
+  if (!it) throw new Error('这份日志已经不在了');
+  const file = fileOf(it);
+  const st = await fsp.stat(file);
+  const maxBytes = 512 * 1024;
+  let text = '';
+  if (st.size <= maxBytes) {
+    text = await fsp.readFile(file, 'utf8');
+  } else {
+    const fh = await fsp.open(file, 'r');
+    try {
+      const buf = Buffer.allocUnsafe(maxBytes);
+      const { bytesRead } = await fh.read(buf, 0, maxBytes, st.size - maxBytes);
+      text = buf.toString('utf8', 0, bytesRead);
+    } finally { await fh.close(); }
+  }
+  if (it.kind === 'server') {
+    const lv = levels(text.replace(/\r/g, '').split('\n'));
+    const srv = require('./server/crash').analyze(text);
+    return {
+      kind: 'server', exitCode: it.exitCode,
+      errorCount: lv.filter((l) => l.level === 'ERROR' || l.level === 'FATAL').length,
+      warnCount: lv.filter((l) => l.level === 'WARN').length,
+      reasons: srv.map((r) => `${r.reason}（${r.fix}）`),
+      hints: [],
+      zeroExitNote: it.exitCode === 0 && !srv.length ? '这局服务端退出代码为 0，没有从日志里认出已知崩溃特征。' : '',
+    };
+  }
+  return require('./launcher').analyzeSavedLog(text, it);
 }
 
 async function usage() {
@@ -182,4 +216,4 @@ async function usage() {
   return { count: items.length, bytes: items.reduce((s, x) => s + (x.bytes || 0), 0), dir: dir() };
 }
 
-module.exports = { begin, write, finish, list, read, remove, clear, prune, usage, dir, levels, exportTo, MAX_BYTES };
+module.exports = { begin, write, finish, list, read, remove, clear, prune, usage, dir, levels, exportTo, analyze, MAX_BYTES };

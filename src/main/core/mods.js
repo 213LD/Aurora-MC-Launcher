@@ -11,6 +11,7 @@ const curseforge = require('./curseforge');
 const profiles = require('./profiles');
 const { downloadFile, isValid } = require('../engine/downloader');
 const { withZip, ZipReader } = require('../engine/zip');
+const { safeJoin, under } = require('../engine/fileops');
 const { exists, hashFile, pool, safeTrash, inUse, inUseError, capMap, renameRetry } = require('../engine/util');
 const { nm } = require('../../shared/i18n');
 
@@ -103,7 +104,7 @@ function quiltRanges(v) {
  * （有些 Mod 把真正的版本限制写在内部的 runtime 模块里）
  */
 async function nestedInfo(z, list, depth = 0) {
-  const out = { ids: [], mc: [] };
+  const out = { ids: [], mc: [], loaders: [] };
   if (depth > 2) return out;
   for (const name of list) {
     const e = z.getEntry(name);
@@ -123,7 +124,11 @@ async function nestedInfo(z, list, depth = 0) {
           out.mc.push(...sub.mc);
         }
       }
-      const tm = (await nz.readText('META-INF/neoforge.mods.toml')) || (await nz.readText('META-INF/mods.toml'));
+      const ntm = await nz.readText('META-INF/neoforge.mods.toml');
+      const ftm = await nz.readText('META-INF/mods.toml');
+      if (ntm) out.loaders.push('neoforge');
+      if (ftm) out.loaders.push('forge');
+      const tm = ntm || ftm;
       if (tm) for (const t of tomlTables(tm, 'mods')) { const id = tomlValue(t.body, 'modId'); if (id) out.ids.push(id); }
     } catch { /* 忽略损坏的嵌套 jar */ }
   }
@@ -162,6 +167,7 @@ async function metaFromZip(z, { light = false } = {}) {
     return meta.byLoader[loader];
   };
   let primary = null;
+  const manifest = await z.readText('META-INF/MANIFEST.MF');
 
   // Fabric
   const fj = await z.readText('fabric.mod.json');
@@ -214,6 +220,9 @@ async function metaFromZip(z, { light = false } = {}) {
       if (typeof d === 'string') sec.breaks[d] = ['*'];
       else if (d && d.id) sec.breaks[d.id] = quiltRanges(d.versions);
     }
+    // 只装在客户端的 Quilt Mod：minecraft.environment = client（服务端一键检查 Mod 用）
+    const qEnv = ((lenientJson(qj) || {}).minecraft || {}).environment;
+    if (qEnv && !meta.env) meta.env = qEnv === 'dedicated_server' ? 'server' : qEnv === 'client' ? 'client' : '*';
     const mcDep = (q.depends || []).find((d) => d && (d === 'minecraft' || d.id === 'minecraft'));
     if (mcDep && mcDep.versions) sec.mc = { kind: 'semver', ranges: quiltRanges(mcDep.versions) };
   }
@@ -226,6 +235,10 @@ async function metaFromZip(z, { light = false } = {}) {
     meta.loaders.push(loader);
     const sec = section(loader, 'maven');
     const modTables = tomlTables(text, 'mods');
+    // 服务端一键检查 Mod 用的线索：clientSideOnly = true 是作者写明只装在客户端；
+    // displayTest = IGNORE_SERVER_VERSION 是「服务端装不装都行」，多半是客户端 Mod（只当线索）
+    if (/^\s*clientSideOnly\s*=\s*true/m.test(text)) meta.forgeSide = 'client';
+    else if (modTables.some((t) => /IGNORE_SERVER_VERSION/.test(tomlValue(t.body, 'displayTest')))) meta.forgeSide = 'client-hint';
     for (const t of modTables) {
       const id = tomlValue(t.body, 'modId');
       if (id) meta.ids.push(id);
@@ -234,8 +247,7 @@ async function metaFromZip(z, { light = false } = {}) {
       const block = modTables[0].body;
       let version = tomlValue(block, 'version');
       if (!version || version.includes('${')) {
-        const mf = await z.readText('META-INF/MANIFEST.MF');
-        const m = mf && mf.match(/^Implementation-Version:\s*(.+)$/m);
+        const m = manifest && manifest.match(/^Implementation-Version:\s*(.+)$/m);
         version = m ? m[1].trim() : version;
       }
       const authors = tomlValue(block, 'authors') || tomlValue(text, 'authors');
@@ -245,6 +257,7 @@ async function metaFromZip(z, { light = false } = {}) {
         icon: await iconOf(tomlValue(block, 'logoFile') || tomlValue(text, 'logoFile')),
       };
     }
+    if (!sec.serverDeps) sec.serverDeps = {};
     for (const t of tomlTables(text, 'dependencies')) {
       const depId = tomlValue(t.body, 'modId');
       if (!depId) continue;
@@ -252,16 +265,45 @@ async function metaFromZip(z, { light = false } = {}) {
       const mandatory = tomlValue(t.body, 'mandatory');
       const side = (tomlValue(t.body, 'side') || 'BOTH').toUpperCase();
       const range = tomlValue(t.body, 'versionRange') || '*';
+      const required = (type === 'required' || mandatory === 'true' || (!type && mandatory === '')) && mandatory !== 'false' && type !== 'optional';
+      if (required && side !== 'CLIENT') sec.serverDeps[depId] = [range];
       if (side === 'SERVER') continue;
       if (type === 'incompatible') sec.breaks[depId] = [range];
       else if (type === 'discouraged') sec.conflicts[depId] = [range];
-      else if (type === 'required' || mandatory === 'true' || (!type && mandatory === '')) {
-        if (!(mandatory === 'false') && type !== 'optional') sec.deps[depId] = [range];
-      }
+      else if (required) sec.deps[depId] = [range];
       if (depId === 'minecraft') sec.mc = { kind: 'maven', ranges: [range] };
     }
+  }
+
+  // Forge / NeoForge 通用引导 jar（例如 CustomSkinLoader 统一包：只有 fabric.mod.json + SPI 服务声明/CoreMod，mods.toml 不在顶层）
+  const hasForgeSpi = z.entries.some((e) => /^META-INF\/services\/(?:net\.minecraftforge\.(?:forgespi|fml)\.|cpw\.mods\.modlauncher\.api\.ITransformationService)/i.test(e.name))
+    || (manifest && /^\s*FMLCorePlugin\s*:/m.test(manifest));
+  if (hasForgeSpi && !meta.loaders.includes('forge')) {
+    meta.loaders.push('forge');
+    section('forge', 'maven');
+  }
+  const hasNeoSpi = z.entries.some((e) => /^META-INF\/services\/net\.neoforged\.neoforgespi\./i.test(e.name));
+  if (hasNeoSpi && !meta.loaders.includes('neoforge')) {
+    meta.loaders.push('neoforge');
+    section('neoforge', 'maven');
+  }
+  const jjMeta = await z.readText('META-INF/jarjar/metadata.json');
+  if (jjMeta) {
+    try {
+      const jj = JSON.parse(jjMeta);
+      for (const j of (jj && jj.jars) || []) {
+        const art = j && j.identifier && j.identifier.artifact;
+        if (art) meta.provides.push(art);
+      }
+    } catch { /* pitfall-ok：坏的 jarjar metadata 不影响主解析 */ }
+  }
+  if (!light) {
     const jarjar = z.entries.filter((e) => e.name.startsWith('META-INF/jarjar/') && e.name.endsWith('.jar')).map((e) => e.name);
-    if (jarjar.length && !light) meta.provides.push(...(await nestedInfo(z, jarjar)).ids);
+    if (jarjar.length) {
+      const nested = await nestedInfo(z, jarjar);
+      meta.provides.push(...nested.ids);
+      for (const l of nested.loaders) if (!meta.loaders.includes(l)) { meta.loaders.push(l); section(l, 'maven'); }
+    }
   }
 
   // 旧版 Forge
@@ -289,7 +331,18 @@ async function metaFromZip(z, { light = false } = {}) {
     primary = { id: 'optifine', name: 'OptiFine', version: '', description: '', authors: [], icon: null };
     meta.ids.push('optifine');
   }
+  if (!primary && meta.loaders.length && manifest) {
+    const mfVal = (k) => { const mm = manifest.match(new RegExp(`^${k}:\\s*(.+)$`, 'm')); return mm ? mm[1].trim() : ''; };
+    const title = mfVal('Implementation-Title') || mfVal('Specification-Title') || mfVal('Automatic-Module-Name');
+    if (title) {
+      const id = title.toLowerCase().replace(/[^a-z0-9_]+/g, '');
+      const author = mfVal('Implementation-Vendor') || mfVal('Specification-Vendor');
+      primary = { id, name: title, version: mfVal('Implementation-Version'), description: '', authors: author ? [author] : [], icon: null };
+      if (id) meta.ids.push(id);
+    }
+  }
   if (!primary) return null;
+  meta.loaders = [...new Set(meta.loaders.filter(Boolean))];
   meta.classJava = light ? 0 : await classJava(z, meta.entryClasses || []);
   delete meta.entryClasses;
   meta.ids = [...new Set(meta.ids.filter(Boolean))];
@@ -421,7 +474,7 @@ async function identify(versionId) {
     const v = found[m.sha1];
     if (!v) continue;
     const p = byId.get(v.projectId) || {};
-    entries[m.base] = { projectId: v.projectId, versionId: v.id, versionNumber: v.number, slug: p.slug, title: p.title, icon: p.icon, source: 'modrinth' };
+    entries[m.base] = { projectId: v.projectId, versionId: v.id, versionNumber: v.number, loaders: v.loaders, slug: p.slug, title: p.title, icon: p.icon, source: 'modrinth' };
   }
   // Modrinth 上找不到的再用 CurseForge 的文件指纹识别（官方接口或社区代理）
   const rest = mods.filter((m) => !entries[m.base] && !(m.curseforge && m.curseforge.versionId));
@@ -472,19 +525,176 @@ async function checkUpdates(versionId) {
   return out;
 }
 
-async function applyUpdate(versionId, { path: oldPath, latest, enabled }, task) {
+async function swapModFile(versionId, { oldPath, target, enabled, reason = 'switch', saveRevision = true }, task) {
   const { dir } = await targetDir(versionId, 'mod');
-  const file = latest.files.find((f) => f.primary) || latest.files[0];
-  if (!file || !file.url) throw new Error('新版本没有可下载的文件');
-  const cf = latest.source === 'curseforge';
-  const destName = enabled === false ? `${file.filename}.disabled` : file.filename;
-  const dest = path.join(dir, destName);
+  const file = (target && target.files && (target.files.find((f) => f.primary) || target.files[0])) || null;
+  if (!file || !file.url) throw new Error('该版本没有可下载的文件');
+  const cf = target.source === 'curseforge';
+  const keepEnabled = enabled !== undefined ? !!enabled : !(oldPath && /\.disabled$/i.test(oldPath));
+  const destName = keepEnabled ? file.filename : `${file.filename}.disabled`;
+  const dest = safeJoin(dir, destName, 'Mod 文件名');
+  const oldResolved = oldPath ? path.resolve(oldPath) : '';
+  if (oldResolved && (!under(oldResolved, dir) || oldResolved === path.resolve(dir))) {
+    throw new Error('只能替换当前配置的 mods 文件夹里的 Mod');
+  }
+
+  let oldMod = null;
+  if (oldResolved && (await exists(oldResolved))) {
+    const { mods: all } = await listMods(versionId, { withHash: true });
+    oldMod = all.find((m) => path.resolve(m.path) === oldResolved) || null;
+  }
+  const modrevs = require('./modrevs');
+  const backupOld = async () => {
+    if (!saveRevision || !oldResolved || !(await exists(oldResolved))) return null;
+    const src = oldMod && (oldMod.modrinth || oldMod.curseforge);
+    return modrevs.saveRevision(versionId, {
+      filePath: oldResolved,
+      modKey: oldMod ? modrevs.modKeyOf(oldMod) : '',
+      name: (oldMod && oldMod.name) || path.basename(oldResolved).replace(/\.(jar|zip)(\.disabled)?$/i, ''),
+      version: (oldMod && oldMod.version) || (src && src.versionNumber) || '',
+      fileName: path.basename(oldResolved),
+      sha1: oldMod && oldMod.sha1,
+      source: src && src.source,
+      projectId: src && src.projectId,
+      versionId: src && src.versionId,
+      slug: src && src.slug,
+      title: src && src.title,
+      icon: src && src.icon,
+      url: src && src.url,
+      reason,
+    });
+  };
+
+  let revisionSaved = null;
+  const samePath = oldResolved && path.resolve(dest) === oldResolved;
+  if (samePath) revisionSaved = await backupOld();
   await downloadFile({ urls: cf ? curseforge.cdnUrls(file.url) : [file.url], path: dest, sha1: file.sha1, size: file.size }, { task, label: file.filename });
-  // 旧版本的 jar 已被新文件取代，回收站不可用时直接删掉也不会丢失玩家数据
-  if (path.resolve(dest) !== path.resolve(oldPath)) await removeMod(oldPath, versionId).catch(() => removeMod(oldPath, versionId, { permanent: true }));
-  const p = await (cf ? curseforge.project(latest.projectId, { body: false }) : modrinth.project(latest.projectId)).catch(() => ({}));
-  await profiles.setModInfo(versionId, { [file.filename]: { projectId: latest.projectId, versionId: latest.id, versionNumber: latest.number, slug: p.slug, title: p.title, icon: p.icon, url: cf ? p.url : undefined, source: cf ? 'curseforge' : 'modrinth' } });
-  return file.filename;
+  if (!samePath && oldResolved) {
+    revisionSaved = await backupOld();
+    // 旧文件已经更换掉，回收站不可用时直接删除；若刚留存到回滚槽也不反复进回收站
+    if (revisionSaved) await fsp.rm(oldResolved, { force: true }).catch(() => {}); // pitfall-ok：旧文件已经存入回滚槽，移除失败不影响新版本已就位
+    else await removeMod(oldResolved, versionId).catch(() => removeMod(oldResolved, versionId, { permanent: true }));
+    await profiles.setModInfo(versionId, { [path.basename(oldResolved)]: null }).catch(() => {}); // pitfall-ok：清理旧文件名索引，下次 listMods 也会自动忽略不存在的文件
+  }
+  const p = await (cf ? curseforge.project(target.projectId, { body: false }) : modrinth.project(target.projectId)).catch(() => ({})); // pitfall-ok：项目附加信息取不到时仍保留基础 ID 与版本号
+  await profiles.setModInfo(versionId, {
+    [file.filename]: {
+      projectId: target.projectId,
+      versionId: target.id,
+      versionNumber: target.number,
+      loaders: target.loaders,
+      slug: p.slug,
+      title: p.title,
+      icon: p.icon,
+      url: cf ? p.url : undefined,
+      source: cf ? 'curseforge' : 'modrinth',
+    },
+  });
+  return { file: destName, version: target.number, revisionSaved };
+}
+
+async function applyUpdate(versionId, { path: oldPath, latest, enabled }, task) {
+  const r = await swapModFile(versionId, { oldPath, target: latest, enabled, reason: 'update', saveRevision: true }, task);
+  return r.file.replace(/\.disabled$/i, '');
+}
+
+/** 列出某个已装 Mod 在当前游戏版本与加载器下的历史可用版本，以及本地旧版回滚槽记录 */
+async function listVersions(versionId, modFileOrPath) {
+  const { mods, info } = await listMods(versionId, { withHash: true });
+  const targetStr = String(modFileOrPath || '');
+  const m = mods.find((x) => x.file === targetStr || x.base === targetStr || (targetStr && path.resolve(x.path) === path.resolve(targetStr)));
+  if (!m) throw new Error('找不到这个 Mod');
+
+  const modrevs = require('./modrevs');
+  const rawKey = modrevs.modKeyOf({ ...m, modrinth: null, curseforge: null });
+  // 如果尚未识别过平台来源，顺手按哈希 / 指纹查一次
+  if (!m.modrinth && !m.curseforge) {
+    try {
+      const found = m.sha1 ? await modrinth.identify([m.sha1]) : {};
+      const v = m.sha1 && found[m.sha1];
+      if (v) {
+        const p = await modrinth.project(v.projectId).catch(() => ({})); // pitfall-ok：补充项目名与图标失败时不挡主流程
+        const entry = { projectId: v.projectId, versionId: v.id, versionNumber: v.number, loaders: v.loaders, slug: p.slug, title: p.title, icon: p.icon, source: 'modrinth' };
+        await profiles.setModInfo(versionId, { [m.base]: entry }).catch(() => {}); // pitfall-ok：缓存写盘失败不影响本次版本查询
+        m.modrinth = entry;
+      } else if (curseforge.available()) {
+        const fp = curseforge.fingerprint(await fsp.readFile(m.path));
+        const found2 = await curseforge.identify([fp]);
+        const v2 = found2[fp];
+        if (v2) {
+          const p2 = await curseforge.project(v2.projectId, { body: false }).catch(() => ({})); // pitfall-ok：补充项目名与图标失败时不挡主流程
+          const entry = { projectId: v2.projectId, versionId: v2.id, versionNumber: v2.number, slug: p2.slug, title: p2.title, icon: p2.icon, url: p2.url, source: 'curseforge' };
+          await profiles.setModInfo(versionId, { [m.base]: entry }).catch(() => {}); // pitfall-ok：缓存写盘失败不影响本次版本查询
+          m.curseforge = entry;
+        }
+      }
+    } catch { /* pitfall-ok：离线或接口超时时退回只展示本地旧版回滚 */ }
+  }
+
+  const modKey = modrevs.modKeyOf(m);
+  const allRevs = await modrevs.listRevisions(versionId);
+  const revisions = allRevs.filter((r) => r.modKey === modKey || r.modKey === rawKey || (m.base && r.fileName && r.fileName.toLowerCase() === m.base.toLowerCase()));
+
+  const loader = info.loader && info.loader.type;
+  const mc = info.mcVersion;
+  let list = [];
+  let source = null;
+  let projectId = null;
+  let currentVersionId = null;
+  if (m.modrinth) {
+    source = 'modrinth';
+    projectId = m.modrinth.projectId;
+    currentVersionId = m.modrinth.versionId || null;
+    list = await modrinth.projectVersions(projectId, { loader, gameVersion: mc });
+  } else if (m.curseforge) {
+    source = 'curseforge';
+    projectId = m.curseforge.projectId;
+    currentVersionId = m.curseforge.versionId ? String(m.curseforge.versionId) : null;
+    list = (await curseforge.files(projectId, { loader, gameVersion: mc })).filter((f) => !f.manual);
+  }
+  const versionsList = [...list]
+    .sort((a, b) => new Date(b.published) - new Date(a.published))
+    .map((v) => {
+      const f = (v.files && (v.files.find((x) => x.primary) || v.files[0])) || null;
+      const isCur = (currentVersionId && String(v.id) === String(currentVersionId))
+        || !!(f && f.sha1 && m.sha1 && f.sha1.toLowerCase() === m.sha1.toLowerCase());
+      return {
+        id: v.id,
+        number: v.number,
+        name: v.name,
+        type: v.type || 'release',
+        published: v.published,
+        downloads: v.downloads || 0,
+        loaders: v.loaders || [],
+        gameVersions: v.gameVersions || [],
+        file: f,
+        current: isCur,
+        raw: v,
+      };
+    });
+
+  const slugOf = (x) => (x && x.slug ? encodeURIComponent(x.slug) : '');
+  const projectUrl = m.modrinth
+    ? (slugOf(m.modrinth) ? `https://modrinth.com/mod/${slugOf(m.modrinth)}` : projectId ? `https://modrinth.com/project/${encodeURIComponent(projectId)}` : '')
+    : m.curseforge
+      ? (m.curseforge.url || (slugOf(m.curseforge) ? `https://www.curseforge.com/minecraft/mc-mods/${slugOf(m.curseforge)}` : projectId ? `https://www.curseforge.com/projects/${encodeURIComponent(projectId)}` : ''))
+      : '';
+
+  return {
+    source,
+    projectId,
+    projectUrl,
+    currentVersionId,
+    currentVersion: m.version || (m.modrinth && m.modrinth.versionNumber) || (m.curseforge && m.curseforge.versionNumber) || '',
+    mod: { file: m.file, base: m.base, name: m.name, enabled: m.enabled, path: m.path, sha1: m.sha1 || '', modKey, ids: m.ids || [] },
+    versions: versionsList,
+    revisions,
+  };
+}
+
+/** 手动切换（升级或降级）单个 Mod 到指定版本，并将旧 jar 写入单 Mod 回滚槽 */
+async function switchVersion(versionId, { oldPath, targetVersion, enabled, reason = 'switch', saveRevision = true }, task) {
+  return swapModFile(versionId, { oldPath, target: targetVersion, enabled, reason, saveRevision }, task);
 }
 
 // ───────────────────────── Mod 方案 ─────────────────────────
@@ -580,7 +790,7 @@ async function installProjectVersion({ versionId, projectVersion, kind = 'mod', 
     installed.push(file.filename);
     if (kind === 'mod') {
       const p = await modrinth.project(pv.projectId).catch(() => ({}));
-      metaEntries[file.filename] = { projectId: pv.projectId, versionId: pv.id, versionNumber: pv.number, slug: p.slug, title: p.title, icon: p.icon, source: 'modrinth' };
+      metaEntries[file.filename] = { projectId: pv.projectId, versionId: pv.id, versionNumber: pv.number, loaders: pv.loaders, slug: p.slug, title: p.title, icon: p.icon, source: 'modrinth' };
     }
     if (!withDeps || depth > 3 || kind !== 'mod') return;
     for (const dep of pv.dependencies) {
@@ -616,7 +826,7 @@ async function installFabricApi(versionId, task) {
 
 module.exports = {
   targetDir, readModMeta, metaFromZip, listMods, toggleMod, setEnabledMany, removeMod, addFiles, scanDir, sha1Of,
-  identify, checkUpdates, applyUpdate, savePreset, applyPreset, deletePreset, disableAll, restoreAll,
+  identify, checkUpdates, applyUpdate, listVersions, switchVersion, savePreset, applyPreset, deletePreset, disableAll, restoreAll,
   installProjectVersion, installFabricApi,
   search: modrinth.search, projectVersions: modrinth.projectVersions, project: modrinth.project,
 };

@@ -464,18 +464,21 @@ async function writeCsl(gameDir, acc) {
  * 启动前：根据账户的生效方式准备参数。
  * 返回 { jvm: [...], userType?, accessToken?, service: bool, notes: [...] }
  */
-async function prepareLaunch(acc, gameDir, task) {
+async function prepareLaunch(acc, gameDir, task, { force = false } = {}) {
   const out = { jvm: [], service: false, notes: [] };
-  if (!acc || acc.type !== 'offline' || !acc.custom || !acc.custom.skin) return out;
-  if (!(await readTexture(acc, 'skin'))) return out;
-  const method = METHODS.includes(acc.custom.method) ? acc.custom.method : 'auto';
+  if (!acc || acc.type !== 'offline') return out;
+  // force：一键联机开房间时一定要本地皮肤服务（让离线的朋友能进），没设皮肤也开
+  const hasSkin = !!(acc.custom && acc.custom.skin) && !!(await readTexture(acc, 'skin'));
+  if (!hasSkin && !force) return out;
+  let method = acc.custom && METHODS.includes(acc.custom.method) ? acc.custom.method : 'auto';
+  if (force && (method === 'none' || method === 'csl' || !hasSkin)) method = hasSkin && method === 'csl' ? 'csl+service' : 'service';
   if (method === 'none') return out;
   const csl = await hasCsl(gameDir);
-  if (method === 'csl' || (method === 'auto' && csl)) {
+  if (hasSkin && (method === 'csl' || method === 'csl+service' || (method === 'auto' && csl))) {
     if (!csl) out.notes.push('皮肤生效方式选的是 CustomSkinLoader，但这个配置没有安装它，这次游戏里看不到自定义皮肤');
     else if (await writeCsl(gameDir, acc).catch((e) => { out.notes.push(`写入 CustomSkinLoader 皮肤失败：${e.message}`); return false; })) out.notes.push('已把皮肤写入 CustomSkinLoader 的本地皮肤');
   }
-  if (method === 'service' || method === 'auto') {
+  if (method === 'service' || method === 'auto' || method === 'csl+service') {
     try {
       if (task) task.update({ detail: '准备本地皮肤服务…', progress: -1 });
       const jar = await require('./authlib').ensure(task);

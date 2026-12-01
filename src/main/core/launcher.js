@@ -19,7 +19,7 @@ const isolation = require('./isolation');
 const { withZip } = require('../engine/zip');
 const { exists, splitArgs, osName, totalMemMB, freeMemMB, rmrf, throwIfAborted, clipLog } = require('../engine/util');
 const { writeFileSafe } = require('../engine/fileops');
-const { lineDecoder } = require('../engine/procenc');
+const { lineDecoder, systemAcp, unencodable } = require('../engine/procenc');
 const { withReason } = require('../engine/errors');
 const { nm } = require('../../shared/i18n');
 
@@ -140,7 +140,8 @@ async function buildLaunch(id, auth, java, task, bo = {}) {
 
   const win = { ...cfg.window, ...(vs.window || {}) };
   const server = vs.server && vs.server.enabled ? vs.server : cfg.server;
-  const autoJoin = server && server.enabled && server.address ? server.address.trim() : '';
+  // bo.join：一键联机加入房间后直接进（本机转发的地址），优先于设置里的「启动后自动进服务器」
+  const autoJoin = bo.join ? String(bo.join) : server && server.enabled && server.address ? server.address.trim() : '';
   const hasQuickPlay = JSON.stringify((v.arguments && v.arguments.game) || []).includes('is_quick_play_multiplayer');
 
   const features = {
@@ -344,34 +345,118 @@ function createLogParser(onLine) {
 }
 
 // ───────────────────────── 崩溃分析 ─────────────────────────
+// JVM 自己崩溃（hs_err）时出错位置是显卡驱动：只认「Problematic frame」下面那一行。hs_err 后面的 Dynamic libraries 会列出所有加载了的文件，每台电脑都有显卡驱动
+const GPU_FRAME = 'C {2}\\[(?:atio6axx|nvoglv64|ig\\w{1,8}icd64)\\.dll\\+0x';
 const CRASH_RULES = [
   [/UnsupportedClassVersionError|has been compiled by a more recent version of the Java Runtime|class file version (\d+)/, 'Java 版本过低：当前 Java 无法运行该游戏或某个 Mod，请在版本设置中更换为更高版本的 Java'],
   [/java\.lang\.OutOfMemoryError|Could not reserve enough space|Invalid maximum heap size|There is insufficient memory/, '内存不足：请适当调整内存分配（32 位 Java 最多只能分配约 1GB）'],
+  [/There is not enough space on the disk|No space left on device|磁盘空间不足/, '磁盘空间不足：请清理磁盘空间，或在「设置 → 游戏目录」中换到空间更大的磁盘'],
   [/Pixel format not accelerated|WGL: The driver does not appear to support OpenGL|GLFW error 65542|OpenGL 2\.0 is not supported|Couldn't set pixel format/, '显卡驱动不支持 OpenGL：请更新显卡驱动，或确认没有使用基础显示适配器；如果正在用远程控制或串流软件，游戏窗口可能开在了它的虚拟显示器上，把主显示器换回电脑自己的屏幕再试'],
+  [new RegExp(`# ${GPU_FRAME}`), '显卡驱动崩溃：游戏崩在显卡驱动的文件里。在「一键修复」里做一次全面检测，它会检查显卡驱动是不是太旧并给出官方下载页；如果是刚更新驱动、刚加了画面类 Mod 或光影之后才出现的，先换回原来的试试'],
+  [new RegExp(`# Problematic frame:\\r?\\n# (?!${GPU_FRAME})`), 'Java 虚拟机崩溃：崩在本机代码里（驱动、Java 或 Mod 自带的库），不是普通的游戏报错。游戏文件夹里 hs_err_pid 开头的文件中，「Problematic frame」下面一行写着出错的文件。先在「一键修复」里做一次全面检测（会检查显卡驱动和 Java）；装了 Mod 的，把最近加的 Mod 先停用试试'],
   [/MixinApplyError|InvalidMixinException|Mixin apply failed|mixin.*failed/i, 'Mod 的 Mixin 注入失败：通常是 Mod 之间冲突或 Mod 与游戏版本不匹配'],
   [/Could not find required mod|requires .{1,80} which is missing|Missing or unsupported mandatory dependencies|Unmet dependency listing|depends on .{1,60}, which is missing/i, '缺少前置 Mod：请根据日志安装缺失的依赖'],
+  [/Missing language \S+ version \S+ wanted by [^\n]*, found /, 'Mod 需要的加载器版本不对：日志里「Missing language … wanted by」后面是 Mod 的文件名。写着 javafml 的是 Forge / NeoForge 本身的版本对不上，换成适合当前游戏版本和加载器的那一版 Mod；写着 kotlinforforge 的，更新 Kotlin for Forge'],
   [/DuplicateModsFoundException|Found duplicate mods|Duplicate mods found|Mod ID .{1,60} is duplicated/i, '存在重复的 Mod：请删除重复的 Mod 文件'],
+  [/Invalid id \d+ - maximum id range exceeded/, 'Mod 加的内容超过了 ID 上限：这个游戏版本能登记的方块、物品等数量有限（1.12.2 最多 4096 种方块）。1.12.2 可以装 JustEnoughIDs 去掉方块、物品和生物群系的 ID 上限，或者减少添加大量方块的 Mod'],
   [/Incompatible mods found|is incompatible with|Incompatible mod set/i, 'Mod 不兼容：存在版本不兼容的 Mod'],
   [/java\.lang\.module\.ResolutionException|reads more than one module named|Modules .{1,80} export package/, 'Mod 模块冲突：可能安装了重复或冲突的 Mod / 依赖库'],
   [/Unrecognized VM option|Unrecognized option|Could not create the Java Virtual Machine/, 'JVM 参数错误：请检查自定义 JVM 参数是否与当前 Java 版本兼容'],
   [/UnsatisfiedLinkError|no lwjgl in java\.library\.path|Failed to locate library/, '本地库加载失败：可能是 Java 架构与系统不匹配，或 natives 文件损坏'],
   [/codechicken[./]lib[./]/, '缺少 CodeChickenLib：CodeChickenCore / NEI 需要它，但它的原下载站已关闭。1.7.x 启动器会自动补全；1.6.x 已无公开下载源，请手动放入 mods/<游戏版本>/ 或改用其他合成表 Mod'],
+  // 只认崩溃报告开头那段异常里的：正常的日志里也常有这句话（log4j 删不掉还被占着的 latest.log 时会打一行）
+  [/Minecraft Crash Report ----(?:(?!A detailed walkthrough of the error)[\s\S]){0,60000}?(?:being used by another process|另一个程序正在使用此文件)/, '文件被占用：游戏要用的文件正被别的程序占着（比如打开着配置文件的编辑器、正在扫描的杀毒软件）。崩溃报告里 FileSystemException 那一行写着是哪个文件，关掉占用它的程序后再试'],
   [/ClassNotFoundException|NoClassDefFoundError|NoSuchMethodError|NoSuchFieldError/, '缺少类或方法：可能有 Mod 版本不匹配，或游戏文件不完整（可尝试“补全文件”）'],
   [/Manually triggered debug crash/, '手动触发的调试崩溃（F3 + C）'],
   [/Failed to verify username|Invalid session|Not authenticated with/, '账户验证失败：请重新登录账户'],
 ];
 
-async function analyzeCrash(game) {
-  const reasons = [];
+/** 取日志结尾和崩溃块作为高优先级匹配文本，避免启动期无害警告抢在真正崩溃原因前面 */
+function primaryCrashText(logText, reportText) {
+  const parts = [];
+  if (reportText) parts.push(reportText);
+  const raw = String(logText || '');
+  if (raw) {
+    const lines = raw.split(/\r?\n/);
+    parts.push(lines.slice(-120).join('\n'));
+    const idx = Math.max(raw.lastIndexOf('---- Minecraft Crash Report ----'), raw.lastIndexOf('# A fatal error has been detected'));
+    if (idx >= 0) parts.push(raw.slice(idx));
+  }
+  return clipLog(parts.join('\n'));
+}
+
+function matchCrashRules(logText, reportText, specific = []) {
+  const reasons = [...specific.slice(0, 3)];
+  const primary = primaryCrashText(logText, reportText);
+  const full = clipLog(`${logText || ''}\n${reportText || ''}`);
+  const scan = (txt) => {
+    for (const [re, msg] of CRASH_RULES) {
+      if (specific.length && /^(Mod 不兼容|缺少前置 Mod)/.test(msg)) continue;
+      if (re.test(txt) && !reasons.includes(msg)) reasons.push(msg);
+      if (reasons.length >= 3) break;
+    }
+  };
+  scan(primary);
+  if (reasons.length < 3) scan(full);
+  const modMatch = (reportText && reportText.match(/Suspected Mods?:\s*([^\n]+)/i)) || full.match(/Suspected Mods?:\s*([^\n]+)/i);
+  if (modMatch && !/Unknown/i.test(modMatch[1])) reasons.unshift(`可疑 Mod：${modMatch[1].trim()}`);
+  return reasons;
+}
+
+const EXIT_CODE_REASONS = [
+  [[-805306369, 3489660927], '游戏窗口无响应并被系统强行结束（退出代码 -805306369）：常见于加载世界、切换维度或编译光影时卡死；先换掉或暂关闭光影、调小视距再试'],
+  [[-1073741819, 3221225477], '本机程序内存访问异常（退出代码 0xC0000005）：常见于显卡驱动、光影编译或原生本地库冲突；若装了光影先暂关光影，并在「一键修复」检查显卡驱动'],
+  [[-1073740791, 3221226505], '本机程序堆栈安全检查失败（退出代码 0xC0000409）：常见于显卡驱动或第三方录屏/覆盖层软件冲突，请更新显卡驱动并先关闭游戏覆盖层'],
+  [[-1073741571, 3221225725], '本机程序堆栈溢出（退出代码 0xC00000FD）：常见于光影着色器管线或驱动渲染循环异常，先关闭或更换光影包再试'],
+  [[-1073740940, 3221226356], '本机程序内存堆损坏（退出代码 0xC0000374）：常见于显卡驱动或 Mod 自带的原生库冲突，请检查驱动或停用最近加入的 Mod'],
+];
+
+/** 识别 Windows 上常见的非 0 异常退出码（即使没有生成 crash-report） */
+function exitCodeReason(code) {
+  const n = Number(code);
+  if (!Number.isFinite(n) || n === 0) return '';
+  for (const [codes, msg] of EXIT_CODE_REASONS) if (codes.includes(n)) return msg;
+  return '';
+}
+
+/** 扫描日志中的光影 / 渲染异常线索（非致命 WARN 也可作为按需分析或无报告崩溃的辅助提示） */
+function findShaderClues(rawText) {
+  const text = clipLog(String(rawText || ''), { total: 400000 });
+  const clues = [];
+  const irisVar = /Failed to resolve uniform\s+([\w.-]+),\s*reason:\s*Unknown variable:\s*([\w.-]+)/i.exec(text);
+  const hasIrisErr = /net\.irisshaders\.iris\.pipeline\.IrisRenderingPipeline|Creating pipeline for dimension/.test(text)
+    && (/Unknown variable:|Error compiling shader|Shader .* failed|java\.lang\.RuntimeException: Unknown variable/i.test(text));
+  if (irisVar || hasIrisErr) {
+    const varTip = irisVar ? `（例如变量 ${irisVar[2]}）` : '';
+    clues.push({
+      level: 'warn',
+      title: 'Iris 光影管线出现兼容警告或异常',
+      detail: `日志里在重建光影管线时出现着色器表达式解析错误${varTip}，通常是光影包要求的 MC / Iris 版本与当前不一致。如果游戏随后卡死或闪退，建议先关闭光影或更换匹配当前游戏版本的光影包与 Iris`,
+    });
+  }
+  const slowStart = /Game took ([\d.]+) seconds to start/.exec(text);
+  if (slowStart && Number(slowStart[1]) >= 15) {
+    clues.push({
+      level: 'info',
+      title: `本次游戏启动耗时较长（${slowStart[1]} 秒）`,
+      detail: '加载较多 Mod、资源包或光影时初始化时间会拉长，若电脑内存或显存较满更容易在进主界面或切管线时卡顿',
+    });
+  }
+  return clues;
+}
+
+/** 扫描本局游戏期间新产生的 crash-reports/*.txt 或 hs_err_pid*.log */
+async function findCrashReport(gameDir, startedAt) {
+  if (!gameDir) return null;
   let report = null;
   let reportPath = null;
   try {
-    const dir = path.join(game.gameDir, 'crash-reports');
+    const dir = path.join(gameDir, 'crash-reports');
     const files = (await fsp.readdir(dir)).filter((f) => f.endsWith('.txt'));
     let newest = null;
     for (const f of files) {
       const st = await fsp.stat(path.join(dir, f));
-      if (st.mtimeMs >= game.startedAt - 1000 && (!newest || st.mtimeMs > newest.t)) newest = { f, t: st.mtimeMs };
+      if (st.mtimeMs >= (startedAt || 0) - 1000 && (!newest || st.mtimeMs > newest.t)) newest = { f, t: st.mtimeMs };
     }
     if (newest) {
       reportPath = path.join(dir, newest.f);
@@ -380,36 +465,76 @@ async function analyzeCrash(game) {
   } catch { /* 没有崩溃报告 */ }
   if (!reportPath) {
     try {
-      const files = (await fsp.readdir(game.gameDir)).filter((f) => /^hs_err_pid\d+\.log$/.test(f));
+      const files = (await fsp.readdir(gameDir)).filter((f) => /^hs_err_pid\d+\.log$/.test(f));
       for (const f of files) {
-        const p = path.join(game.gameDir, f);
+        const p = path.join(gameDir, f);
         const st = await fsp.stat(p);
-        if (st.mtimeMs >= game.startedAt - 1000) { reportPath = p; report = (await fsp.readFile(p, 'utf8')).slice(0, 100000); break; }
+        if (st.mtimeMs >= (startedAt || 0) - 1000) { reportPath = p; report = (await fsp.readFile(p, 'utf8')).slice(0, 100000); break; }
       }
     } catch { /* ignore */ }
   }
-  const text = clipLog(`${game.lines.map((l) => l.text).join('\n')}\n${report || ''}`);
+  return reportPath ? { report, reportPath } : null;
+}
+
+async function analyzeCrash(game, preReport = undefined) {
+  const rep = preReport !== undefined ? preReport : await findCrashReport(game.gameDir, game.startedAt);
+  const report = rep ? rep.report : null;
+  const reportPath = rep ? rep.reportPath : null;
+  const logText = game.lines.map((l) => l.text).join('\n');
+  const fullText = clipLog(`${logText}\n${report || ''}`);
   // 加载器写明了是哪几个 Mod（缺前置、前置版本不对、互不兼容）就直接说出来，不只给「Mod 不兼容」（1.5.10）
+  let specific = [];
+  try {
+    specific = require('./troubleshoot').analyzeLog(fullText, [])
+      .filter((i) => ['dep-version', 'missing-dep', 'incompatible', 'remove'].includes(i.type))
+      .map((i) => (i.detail && i.type !== 'remove' ? `${i.title}：${i.detail}` : i.title));
+  } catch { /* 分析失败就用下面的通用规则 */ }
+  const reasons = matchCrashRules(logText, report || '', specific);
+  const codeMsg = exitCodeReason(game.exitCode);
+  if (!reasons.length && codeMsg) reasons.push(codeMsg);
+  if (!reasons.length) {
+    const tail = game.lines.slice(-150).map((l) => l.text).join('\n');
+    const shader = findShaderClues(tail).find((x) => x.level === 'warn');
+    if (shader) reasons.push(`${shader.title}：${shader.detail}`);
+  }
+  return { reasons, reportPath, report: report ? report.slice(0, 20000) : null };
+}
+
+/** 按需分析已保存的客户端游戏日志（用于日志中心「分析日志」按钮，哪怕 exitCode === 0 也给出警告线索与说明） */
+function analyzeSavedLog(rawText, item = {}) {
+  const text = clipLog(String(rawText || ''), { total: 400000 });
+  const levels = gamelogs.levels(text.split(/\r?\n/));
+  const errorCount = levels.filter((l) => l.level === 'ERROR' || l.level === 'FATAL').length;
+  const warnCount = levels.filter((l) => l.level === 'WARN').length;
   let specific = [];
   try {
     specific = require('./troubleshoot').analyzeLog(text, [])
       .filter((i) => ['dep-version', 'missing-dep', 'incompatible', 'remove'].includes(i.type))
       .map((i) => (i.detail && i.type !== 'remove' ? `${i.title}：${i.detail}` : i.title));
-  } catch { /* 分析失败就用下面的通用规则 */ }
-  reasons.push(...specific.slice(0, 3));
-  for (const [re, msg] of CRASH_RULES) {
-    if (specific.length && /^(Mod 不兼容|缺少前置 Mod)/.test(msg)) continue;
-    if (re.test(text) && !reasons.includes(msg)) reasons.push(msg);
-    if (reasons.length >= 3) break;
-  }
-  const modMatch = text.match(/Suspected Mods?:\s*([^\n]+)/i);
-  if (modMatch && !/Unknown/i.test(modMatch[1])) reasons.unshift(`可疑 Mod：${modMatch[1].trim()}`);
-  return { reasons, reportPath, report: report ? report.slice(0, 20000) : null };
+  } catch { specific = []; }
+  const reasons = matchCrashRules(text, '', specific);
+  const codeMsg = exitCodeReason(item.exitCode);
+  if (item.exitCode != null && item.exitCode !== 0 && codeMsg && !reasons.includes(codeMsg)) reasons.push(codeMsg);
+  const hints = findShaderClues(text);
+  const zeroExitNote = item.exitCode === 0 && !reasons.length
+    ? '这局游戏退出代码为 0 且没有生成崩溃报告（crash-reports / hs_err），启动器无法在进程结束时与「玩家正常关闭游戏」区分。如果当时确实是卡死或闪退，可先参照上面的警告线索排查（如先关闭光影或更新显卡驱动）。'
+    : '';
+  return { kind: 'client', exitCode: item.exitCode, errorCount, warnCount, reasons, hints, zeroExitNote };
 }
 
 // 测试启动时用来判断结果的日志特征
 const SUCCESS_RE = /Sound engine started|Forge Mod Loader has successfully loaded|textures\/atlas\/blocks\.png-atlas|OpenAL initialized/;
 const FAIL_RE = /Incompatible mods found|Missing or unsupported mandatory dependencies|Mod loading has failed|Mod loading failed|Loading errors encountered|ModLoadingException|Failed to load mods|Some of your mods are incompatible|has failed to load correctly|---- Minecraft Crash Report ----|A potential solution has been determined|MixinApplyError|Mixin apply failed|LoadingFailedException|MissingModsException|DuplicateModsFoundException|Currently, [\w.-]+ is not installed/;
+
+/** 启动前：Java 命令行路径里不能包含当前 Windows 代码页无法编码的字符（会变成 ? 或通配符展开） */
+function assertEncodable(id, v, gameDir) {
+  const dir = [versions.versionDir(id), versions.versionJarPath(v._jarId), path.dirname(gameDir)].find((d) => unencodable(d).length);
+  if (!dir) return;
+  const inName = unencodable(id);
+  const chars = nm((inName.length ? inName : unencodable(dir)).join(' '));
+  throw withReason(inName.length ? `配置名「${nm(id)}」里有这台电脑的系统编码（代码页 ${systemAcp()}）表示不了的字符：${chars}。Java 认不出这样的路径，游戏进不去。先把配置改个名字再启动。` : `路径里有这台电脑的系统编码（代码页 ${systemAcp()}）表示不了的字符：${chars}。Java 认不出这样的路径，游戏进不去：${nm(dir)}`,
+    { code: 'PATH_ENCODING', message: '路径里有系统编码表示不了的字符', hint: inName.length ? '重命名这个配置，去掉这些字符' : '给这个文件夹改名或换个位置，路径里不要有这些字符' });
+}
 
 // ───────────────────────── 启动 ─────────────────────────
 async function launch(id, task, opts = {}) {
@@ -425,11 +550,17 @@ async function launch(id, task, opts = {}) {
   task.update({ detail: '解析版本…' });
   await versions.ensureParents(id, task);
   const v = await versions.resolveVersion(id);
+  assertEncodable(id, v, versions.gameDirFor(id, info));
 
   task.update({ detail: '选择 Java…' });
   const req = versions.requiredJava(v);
   // opts.java：临时指定这次用的 Java（「用 Java N 再测一次」，不改配置）
   const { java, mismatch } = opts.java ? { java: opts.java, mismatch: false } : await javaMgr.resolveForVersion(req, config.getVersionSettings(id), task);
+  if (unencodable(java.path).length) {
+    const chars = nm(unencodable(java.path).join(' '));
+    throw withReason(`路径里有这台电脑的系统编码（代码页 ${systemAcp()}）表示不了的字符：${chars}。Java 认不出这样的路径，游戏进不去：${nm(java.path)}`,
+      { code: 'PATH_ENCODING', message: '路径里有系统编码表示不了的字符', hint: '给这个文件夹改名或换个位置，路径里不要有这些字符' });
+  }
 
   throwIfAborted(task.signal);
   task.update({ detail: '检查游戏文件…' });
@@ -437,11 +568,29 @@ async function launch(id, task, opts = {}) {
   throwIfAborted(task.signal);
 
   // 离线账户的自定义皮肤：本地皮肤服务 / CustomSkinLoader
-  const skin = await require('./skins').prepareLaunch(accounts.find(), versions.gameDirFor(id, info), task);
+  // 一键联机开房间（opts.p2pHost）且允许离线玩家进入：离线账户一定开本地皮肤服务（它对认识不认识的名字都放行），
+  // 正版账户走本机验证中转（core/p2p/authproxy）。不开的话游戏自带的局域网服务器会去微软验证，离线的朋友进不来
+  const p2pOffline = !!(opts.p2pHost && (config.get().p2p || {}).allowOffline !== false);
+  const acc = accounts.find();
+  // 离线账户用房间码加入（opts.join）也要本地皮肤服务：房主的局域网世界会让进来的人去「报到」（joinServer），
+  // 离线账户去微软报到一定失败，客户端自己断开（真机测试：房主日志里只有「lost connection: Disconnected」）。
+  // 本地皮肤服务的报到接口直接放行，房主那边按离线玩家验证
+  const joinOffline = !!(opts.join && acc && acc.type === 'offline');
+  const skin = await require('./skins').prepareLaunch(acc, versions.gameDirFor(id, info), task, { force: p2pOffline || joinOffline });
   if (skin.service) Object.assign(auth, { jvmPre: skin.jvm, accessToken: skin.accessToken, userType: skin.userType });
+  let p2pRelay = false;
+  if (p2pOffline && acc && acc.type === 'microsoft') {
+    task.update({ detail: '准备联机验证中转…', progress: -1 });
+    const jar = await require('./authlib').ensure(task);
+    const relay = require('./p2p/authproxy');
+    relay.setAllowOffline(true);
+    await relay.start();
+    auth.jvmPre = [`-javaagent:${jar}=${relay.apiRoot()}`, `-Dauthlibinjector.yggdrasil.prefetched=${relay.prefetched()}`, '-Dauthlibinjector.noShowServerName'];
+    p2pRelay = true;
+  }
 
   throwIfAborted(task.signal);
-  const built = await buildLaunch(id, auth, java, task, { test: opts.test });
+  const built = await buildLaunch(id, auth, java, task, { test: opts.test, join: opts.join });
   throwIfAborted(task.signal);
   // 启动前备份存档（设置里打开才做；测试启动不备份）。失败不挡启动
   if (!opts.test) {
@@ -462,7 +611,7 @@ async function launch(id, task, opts = {}) {
   const game = {
     id: gameId, versionId: id, pid: child.pid, child, startedAt: Date.now(), gameDir: built.gameDir, lines: [],
     state: 'starting', java: { path: exe, version: java.version, major: java.major }, killed: false,
-    memory: built.mem, account: auth.name, test: !!opts.test, onboardSkipped: !!built.onboard, skinService: skin.service, skinClose: opts.skinClose || '', successAt: 0, failAt: 0, failLine: '', finalized: false, crash: null,
+    memory: built.mem, account: auth.name, test: !!opts.test, onboardSkipped: !!built.onboard, skinService: skin.service, skinClose: opts.skinClose || '', p2pHost: !!opts.p2pHost, fromRoom: !!(opts.p2pHost || opts.join), p2pOffline: p2pOffline && (skin.service || p2pRelay), successAt: 0, failAt: 0, failLine: '', finalized: false, crash: null,
   };
   games.set(gameId, game);
   pruneExited();
@@ -538,7 +687,19 @@ async function launch(id, task, opts = {}) {
     game.exitCode = code;
     game.endedAt = Date.now();
     let crash = null;
-    if ((code !== 0 && !game.killed) || (game.test && game.failAt)) { analysis = analyzeCrash(game).catch(() => null); crash = await analysis; }
+    if (!game.killed) {
+      if (code !== 0 || (game.test && game.failAt) || game.failAt) {
+        analysis = analyzeCrash(game).catch(() => null);
+        crash = await analysis;
+      } else {
+        // 即使进程以退出码 0 结束，如果本局期间新生成了 crash-reports 或 hs_err 文件，仍识别为崩溃（纯 0 无报告绝不误报）
+        const rep = await findCrashReport(game.gameDir, game.startedAt).catch(() => null); // pitfall-ok：找不到崩溃报告按正常退出处理
+        if (rep) {
+          analysis = analyzeCrash(game, rep).catch(() => null); // pitfall-ok：崩溃分析失败不影响进程退出收尾
+          crash = await analysis;
+        }
+      }
+    }
     game.crash = crash;
     game.finalized = true;
     await gamelogs.finish(game).catch(() => {});
@@ -567,7 +728,7 @@ function publicGame(g) {
   return {
     id: g.id, versionId: g.versionId, pid: g.pid, startedAt: g.startedAt, state: g.state, exitCode: g.exitCode,
     gameDir: g.gameDir, java: g.java, memory: g.memory, account: g.account, endedAt: g.endedAt, test: g.test, logId: g.logId || null,
-    skinService: !!g.skinService, skinClose: g.skinClose || '',
+    skinService: !!g.skinService, skinClose: g.skinClose || '', p2pHost: !!g.p2pHost, fromRoom: !!g.fromRoom, p2pOffline: !!g.p2pOffline,
   };
 }
 
@@ -642,4 +803,4 @@ function running() { return [...games.values()].filter((g) => g.state !== 'exite
 require('../engine/shutdown').onQuit(() => { for (const g of games.values()) if (g.test && g.state !== 'exited') kill(g.id); });
 function clearExited() { for (const [id, g] of games) if (g.state === 'exited') games.delete(id); }
 
-module.exports = { hostPort, launch, restoreOnboard, listGames, getLog, kill, running, clearExited, setEmitter, autoMemory, memoryFor, waitOutcome, waitExit, getGame, ensureFirstOptions, CRASH_RULES };
+module.exports = { hostPort, launch, restoreOnboard, listGames, getLog, kill, running, clearExited, setEmitter, autoMemory, memoryFor, waitOutcome, waitExit, getGame, ensureFirstOptions, CRASH_RULES, matchCrashRules, exitCodeReason, findShaderClues, findCrashReport, analyzeCrash, analyzeSavedLog };

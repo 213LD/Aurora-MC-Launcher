@@ -146,6 +146,10 @@
       { head: '用这个配置的存档测试' },
       { label: t('term.testNewVersion'), icon: 'flask', sub: '新版本只会升级存档副本', onClick: () => A.iso.testNewVersion(v), simpleOff: true, net: true },
       v.loader ? { label: t('term.modUpdateCopy'), icon: 'flask', sub: '在副本里放心地更新 Mod', onClick: () => A.iso.modUpdateCopy(v), simpleOff: true } : null,
+      // 一键开服：没有对应的服务端就先按这个配置生成（检查 Mod），有了就直接开
+      !v.loader || ['fabric', 'quilt', 'forge', 'neoforge'].includes(v.loader.type) ? '-' : null,
+      !v.loader || ['fabric', 'quilt', 'forge', 'neoforge'].includes(v.loader.type)
+        ? { label: '一键开服', icon: 'server', sub: '用这个配置开一个服务端给朋友玩（第一次会先生成服务端）', onClick: () => { A.go('servers'); A.serverUi.quickStart(v.id); }, simpleOff: true, net: true } : null,
       '-',
       { label: '复制配置', icon: 'copy', sub: '连同 Mod、配置与存档一起复制', onClick: () => duplicate(v) },
       { label: t('term.exportArchive'), icon: 'upload', sub: '包含 Mod、配置与档案信息', onClick: () => exportPack(v, true), simpleOff: true },
@@ -336,11 +340,15 @@
       const sel = A.select({
         options: [...releases, ...state.manifest.versions.filter((x) => x.type !== 'release')].map((x) => ({ value: x.id, label: x.id, sub: `${A.TYPE_NAMES[x.type] || x.type} · ${A.fmtDate(x.releaseTime)}` })),
         value: mc, searchable: true, block: true,
-        onChange: (v) => { mc = v; if (!touched && type === 'vanilla') nameIn.value = `${v} ${t('term.vanilla')}`; },
+        onChange: (v) => { mc = v; if (!touched && type === 'vanilla') nameIn.value = `${v} ${t('term.vanilla')}`; if (srvBlk) srvBlk.refresh(); },
       });
+      // 纯净版：最后一步可以同时建一个服务端（原版默认，也能选 Paper、Purpur）
+      const srvBlk = type === 'vanilla' ? A.serverWizard.serverBlock(() => 'vanilla', { mcOf: () => mc }) : null;
       A.mount(body,
         h('div.field', h('label', '游戏版本'), sel),
-        type === 'vanilla' ? h('div.field', h('label', '配置名称'), nameIn, h('div.hint', '纯净版配置会使用独立的游戏目录，存档不会与其他配置混在一起'))
+        type === 'vanilla' ? h('div.field', h('label', '配置名称'), nameIn, h('div.hint', '纯净版配置会使用独立的游戏目录，存档不会与其他配置混在一起')) : null,
+        srvBlk ? h('div.field', srvBlk.el) : null,
+        type === 'vanilla' ? null
           : A.alert({ level: 'info', compact: true, text: type === 'vanillaplus' ? '下一步将选择需要的 QoL 功能、光影与优化，每一类都可以换成自己喜欢的 Mod' : '下一步将选择 Mod 加载器（Fabric / Forge / NeoForge / Quilt / Legacy Fabric）' }));
       m.setActions([
         { label: t('common.back'), kind: 'ghost', onClick: () => { renderTypes(); return false; } },
@@ -352,7 +360,7 @@
             if (type === 'vanillaplus') { setTimeout(() => A.installDialog(mc, { asProfile: true, preset: 'vanillaplus', steps }), 50); return true; }
             const name = nameIn.value.trim() || mc;
             if (state.installed.some((x) => x.id === name)) { A.toast({ level: 'warn', text: '已存在同名配置' }); return false; }
-            await api('versions:install', { mc, name, asProfile: true, profileType: 'vanilla' });
+            await api('versions:install', { mc, name, asProfile: true, profileType: 'vanilla', withServer: srvBlk && srvBlk.get() });
             A.toast({ level: 'info', title: '已开始安装', text: A.nm(name) });
             return true;
           },

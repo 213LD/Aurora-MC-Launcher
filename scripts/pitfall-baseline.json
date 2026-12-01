@@ -102,7 +102,6 @@
   "src/main/engine/zip.js": 6,
   "src/main/ipc/app.js": 4,
   "src/main/ipc/bus.js": 3,
-  "src/main/ipc/launch.js": 1,
   "src/main/ipc/mods.js": 1,
   "src/main/ipc/profiles.js": 1,
   "src/main/ipc/troubleshoot.js": 5,

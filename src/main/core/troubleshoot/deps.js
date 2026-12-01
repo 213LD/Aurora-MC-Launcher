@@ -70,4 +70,4 @@ async function installDep(versionId, modId, task, { ranges = null, rangeKind = '
   return { title: found.project.title, version: version.number, files, disabled };
 }
 
-module.exports = { installDep };
+module.exports = { installDep, findProjectForModId };

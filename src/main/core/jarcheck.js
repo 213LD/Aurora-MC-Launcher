@@ -28,7 +28,7 @@ function remoteMeta(file) {
   if (!key || !file.url || !file.size) return Promise.resolve(null);
   if (mem.has(key)) return mem.get(key);
   const p = (async () => {
-    const disk = path.join(paths.cacheDir(), 'jarmeta', `${key.replace(/[^\w]/g, '_').slice(-80)}.json`);
+    const disk = path.join(paths.cacheDir(), 'jarmeta', `v2-${key.replace(/[^\w]/g, '_').slice(-80)}.json`);
     try { return JSON.parse(await fsp.readFile(disk, 'utf8')); } catch { /* 没缓存 */ }
     const range = async (pos, len) => {
       const buf = await getBuffer(file.url, { headers: { Range: `bytes=${pos}-${pos + len - 1}` }, timeout: 20000 });
@@ -37,7 +37,7 @@ function remoteMeta(file) {
     };
     const z = await ZipReader.fromRemote(range, file.size, file.filename);
     const m = await require('./mods').metaFromZip(z, { light: true });
-    const slim = m ? { id: m.id, name: m.name, version: m.version, ids: m.ids, byLoader: m.byLoader } : null;
+    const slim = m ? { id: m.id, name: m.name, version: m.version, ids: m.ids, provides: m.provides || [], byLoader: m.byLoader } : null;
     await fsp.mkdir(path.dirname(disk), { recursive: true }).catch(() => {});
     await fsp.writeFile(disk, JSON.stringify(slim)).catch(() => {});
     return slim;
@@ -85,13 +85,35 @@ function describe(v) {
     : `${v.a.title} ${v.a.meta.version} 需要 ${v.b.title} ${r}，清单里的是 ${v.b.meta.version}`;
 }
 
+/** 从已读到的 jar 元数据里找出缺失的必装前置（Modrinth 上作者未标、但 mods.toml / fabric.mod.json 声明了） */
+function missingJarDeps(entries, loader, mc) {
+  const { BUILTIN, section } = ts();
+  const have = new Set((BUILTIN[loader] || []).map((id) => id.toLowerCase()));
+  for (const e of entries) {
+    if (!e.meta) continue;
+    for (const id of [...(e.meta.ids || []), ...(e.meta.provides || [])]) have.add(String(id).toLowerCase());
+  }
+  const missing = new Map();
+  for (const e of entries) {
+    if (!e.meta) continue;
+    const sec = section(e.meta, loader, mc);
+    for (const [dep, ranges] of Object.entries(sec.deps || {})) {
+      const k = dep.toLowerCase();
+      if (have.has(k)) continue;
+      if (!missing.has(k)) missing.set(k, { modId: dep, requiredBy: [], ranges });
+      missing.get(k).requiredBy.push(e.title);
+    }
+  }
+  return [...missing.values()];
+}
+
 /**
  * 检查并尽量解决：每轮试着把一个有冲突的 Mod 换成别的版本（新的优先、正式版优先），选冲突减少最多的那个，最多几轮。
  * entries：[{ key, title, pinned, version: { id, number, type, published, file } }]，会被原地改掉 version
  * @returns {{ changes: [{key, title, from, to, reasons}], left: [{a, b, title, detail}], checked: number }}
  */
 async function solve(entries, { loader, mc }) {
-  await pool(entries, 8, async (e) => { e.meta = await remoteMeta(fileOf(e.version)).catch(() => null); });
+  await pool(entries, 8, async (e) => { if (e.meta === undefined) e.meta = await remoteMeta(fileOf(e.version)).catch(() => null); });
   const changes = [];
   const versionsOf = new Map();
   const listFor = async (e) => {
@@ -139,4 +161,4 @@ async function solve(entries, { loader, mc }) {
   return { changes: changes.filter((c) => c.from !== c.to), left, checked: entries.filter((e) => e.meta).length };
 }
 
-module.exports = { remoteMeta, violations, solve };
+module.exports = { remoteMeta, violations, missingJarDeps, solve };

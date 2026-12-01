@@ -68,6 +68,8 @@ The default "Aurora" style, a pixel style in the spirit of the game, and a compa
 - **Move in from other launchers**: import profiles and saves from the official launcher, HMCL, PCL2 and MultiMC / Prism Launcher; the original files are never changed
 - **Accounts**: Microsoft sign-in (device code flow, through the launcher's built-in Azure app approved by Microsoft), third-party sign-in (LittleSkin and others), and offline accounts. Offline accounts can use your own skin through the launcher's built-in local skin server
 - **Skin Center**: collect, group and preview skins in 3D, and assign them to offline accounts
+- **One-click multiplayer**: the host opens a room and sends friends the room code. No public IP or router setup needed; room codes work with Terracotta in HMCL
+- **Servers**: generate the matching server for a game profile in one click (vanilla, Fabric, Forge, NeoForge, Quilt, Paper, Purpur and more), with mods that work on a server picked automatically; console, common commands, player list and crash analysis, and friends can join a running server with a room code
 - **Log Center**: watch the game log live, filter by level, search and export; the log of every session is kept
 - **Your data, your choice of location**: the system default, portable mode (everything lives in a folder next to the exe, so you can copy the whole folder elsewhere), or a folder you pick
 - **A living home screen**: pixel-art plains, forests, deserts, snowy plains, cherry groves, the Nether, the End… with day and night, weather and mobs, plus ten original background tracks synthesised live by the launcher
@@ -76,7 +78,7 @@ The default "Aurora" style, a pixel style in the spirit of the game, and a compa
 
 - The launcher collects no data: no analytics, no telemetry, nothing about you is uploaded, and it has no server of its own.
 - The launcher doesn't check for updates. Download new versions from this repository's Releases.
-- It only goes online when you use a feature that needs it, and then talks directly to that service: downloading (and searching) the game, mods, resource packs, shaders and Java; Microsoft and third-party sign-in; Minecraft news on the home screen; importing a skin by player name, from LittleSkin or from a URL.
+- It only goes online when you use a feature that needs it, and then talks directly to that service: downloading (and searching) the game, mods, resource packs, shaders, Java and server software; Microsoft and third-party sign-in; Minecraft news on the home screen; importing a skin by player name, from LittleSkin or from a URL; multiplayer rooms (the two sides find each other through community public nodes, and people in the same room can see your player name); the Wiki button on a server's plugin page (looks the plugin name up on Modrinth, Hangar and SpigotMC) and Translate when you click it (only that plugin description is sent, to the translation service chosen in Settings).
 - Everything else works without a network. When the network is gone, the launcher switches to offline mode and disables the features that need it.
 
 ## Notes
@@ -147,7 +149,7 @@ This repository is exported from the author's private development repository, so
 
 ## Issues and feedback
 
-Please use [Issues](https://github.com/213LD/Aurora-MC-Launcher/issues). When reporting a crash, attaching that session's log from the Log Center helps a lot.
+Please use [Issues](https://github.com/213LD/Aurora-MC-Launcher/issues). When reporting a crash, attaching the session log or launcher crash report from the Log Center helps a lot.
 
 Before sending code, read [CONTRIBUTING.en.md](CONTRIBUTING.en.md): new features start with an issue and the maintainer's go-ahead.
 

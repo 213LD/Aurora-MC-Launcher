@@ -17,10 +17,10 @@ const { pool, exists, hashFile, abortError, safeTrash, capMap } = require('../en
 const { safeJoin, fileNameOnly } = require('../engine/fileops');
 
 const GAME = 432;
-const CLASS = { mod: 6, modpack: 4471, resourcepack: 12, shader: 6552 };
-const KIND_OF_CLASS = { 6: 'mod', 4471: 'modpack', 12: 'resourcepack', 6552: 'shader' };
-const FOLDER_OF_CLASS = { 6: 'mods', 12: 'resourcepacks', 6552: 'shaderpacks' };
-const URL_PART = { mod: 'mc-mods', modpack: 'modpacks', resourcepack: 'texture-packs', shader: 'shaders' };
+const CLASS = { mod: 6, modpack: 4471, resourcepack: 12, shader: 6552, plugin: 5 };
+const KIND_OF_CLASS = { 6: 'mod', 4471: 'modpack', 12: 'resourcepack', 6552: 'shader', 5: 'plugin' };
+const FOLDER_OF_CLASS = { 6: 'mods', 12: 'resourcepacks', 6552: 'shaderpacks', 5: 'plugins' };
+const URL_PART = { mod: 'mc-mods', modpack: 'modpacks', resourcepack: 'texture-packs', shader: 'shaders', plugin: 'bukkit-plugins' };
 // ModLoaderType：Quilt 可以加载 Fabric Mod，CurseForge 上大多数 Mod 只标了 Fabric
 const LOADER_TYPE = { forge: 1, fabric: 4, quilt: 4, legacyfabric: 4, neoforge: 6 };
 // ModsSearchSortField：2 热度 3 最近更新 6 总下载 11 发布时间 12 评分

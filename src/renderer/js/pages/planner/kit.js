@@ -23,7 +23,7 @@
     bisect: null, bisecting: false, rounds: [], liveTask: null,
   };
 
-  const newPlan = () => ({ id: null, name: '', mc: '1.20.1', loader: 'fabric', styles: ['performance', 'qol'], items: [], profileId: null, step: 1 });
+  const newPlan = () => ({ id: null, name: '', mc: '1.20.1', loader: 'fabric', styles: ['performance', 'qol'], items: [], profileId: null, step: 1, target: 'client' });
   const save = A.debounce(async () => {
     if (!P.plan || P.plan.troubleshootOnly || P.plan.mode === 'edit') return;
     if (!P.plan.id && !P.plan.items.length && P.step === 1) return; // 什么都还没选的新方案不存

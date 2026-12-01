@@ -35,7 +35,7 @@
     const p = P.plan;
     if (!p) return 1;
     if (p.troubleshootOnly) return 4;
-    if (p.profileId) return 4;
+    if (p.profileId || p.serverId) return 4;
     if (p.items.length) return 3;
     return 1;
   }
@@ -126,8 +126,9 @@
     }
   }
 
-  function startNew() {
-    P.plan = newPlan();
+  /** 新的方案；preset：带进来的设置（新建服务端选了「装 Mod」：{ target: 'server', mc, loader }） */
+  function startNew(preset) {
+    P.plan = { ...newPlan(), ...(preset && typeof preset === 'object' ? preset : {}) };
     P.resolved = null; P.test = null; P.bisect = null; P.rounds = []; P.check = null;
     goStep(1);
   }

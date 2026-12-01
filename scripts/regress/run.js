@@ -216,7 +216,9 @@ if (!only || only.includes('legacy')) runNode('legacy-location.js', [], 600000);
 // 两个版本的每一处差别（editions.js 的差别表）：数据目录、标题、显示的版本号、MC 百科、向导、致谢、调试菜单。内部版、公开版都跑
 if (!only || only.includes('edition')) runNode('edition-ui.js', [], 600000);
 if (!only || only.includes('foreign')) run('foreign.js', 'layouts', 120000);
-if (!only || only.includes('logs')) run('logs-unit.js', 'all', 120000); // 日志中心的主进程部分（rc9：以前快速回归里完全没有日志中心）
+if (!only || only.includes('logs')) run('logs-unit.js', 'all', 120000);
+if (!only || only.includes('appcrash')) run('appcrash-unit.js', 'all', 180000);
+if (!only || only.includes('unit') || only.includes('p2p')) run('p2p-unit.js', 'all', 120000); // 一键联机 + 服务端：房间码、信令、验证中转、皮肤服务、server.properties、崩溃原因（不联网） // 日志中心的主进程部分（rc9：以前快速回归里完全没有日志中心）
 // 存档的随机操作序列（rc10）：切独立 / 切共享 / 改名 / 复制 / 删进回收站 / 开新世界随机排几百步，每一步之后世界一个都不能少
 if (!only || only.includes('saves-fuzz')) run('saves-fuzz.js', 'all', 300000);
 // 界面快照（rc9）：每个页面的入口、位置、大小、居中和上次确认过的一样（ui-snapshot.js）。在快速回归里，每次都跑

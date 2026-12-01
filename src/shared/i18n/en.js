@@ -43,6 +43,8 @@
   'nav.expand': 'Expand sidebar',
   'nav.versions': 'Profiles',
   'nav.download': 'Download Center',
+  'nav.multiplayer': 'Multiplayer',
+  'nav.servers': 'Servers',
   'nav.mods': 'Mod Manager',
   'nav.planner': 'Mod Planner',
   'nav.repair': 'One-click Repair',

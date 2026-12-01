@@ -19,7 +19,9 @@ const getWin = () => currentWin();
 
 function send(channel, payload) {
   const w = getWin();
-  if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
+  if (!w || w.isDestroyed()) return false;
+  w.webContents.send(channel, payload);
+  return true;
 }
 
 /** 认得出是哪一类错误（断网、文件被占用……）就带上原因和建议 */
@@ -32,6 +34,7 @@ function handle(channel, fn) {
   ipcMain.handle(channel, async (e, ...args) => {
     // 只回答启动器自己的页面（2.0.0-pre8）
     if (e.senderFrame && !isAppPage(e.senderFrame.url)) return { ok: false, error: '未知调用' };
+    try { require('../core/appcrash').noteBreadcrumb(channel); } catch { /* ignore */ }
     try {
       return { ok: true, data: await fn(...args) };
     } catch (err) {

@@ -17,7 +17,7 @@ const RULES = [
   [/^src\/renderer\/js\/(art|fontwarm|app)\.js/, ['rc14-ui.js'], '方块图标、字体预热、切页面'],
   [/^(src\/renderer\/(js\/(brandlogo|app|perfmode)\.js|js\/scene\/scenekit\.js|img\/brand\/|index\.html)|src\/main\/(brand\/|main\.js)|docs\/brand\/|scripts\/(brand-icons|build-icon)\.js)/, ['brand-ui.js'], '标志：程序图标、侧边栏跟着场景和性能模式换的标志'],
   [/^src\/renderer\/js\/pages\/(settings|settingsnav)\.js/, ['settings-layout.js', 'rc8-ui.js --quick', 'rc3-ui.js --quick'], '设置页'],
-  [/^src\/(renderer\/js\/(pages\/logs|logs)\.js|main\/core\/(gamelogs|loglevel|launcher)\.js)/, ['rc4-ui.js --quick', 'rc9-ui.js'], '日志中心、日志抽屉、启动和收尾'],
+  [/^src\/(renderer\/js\/(pages\/logs|logs|app)\.js|main\/(main\.js|core\/(gamelogs|loglevel|launcher|appcrash|logredact|recover)\.js|engine\/issuelink\.js))/, ['rc4-ui.js --quick', 'rc9-ui.js', 'crash-ui.js'], '日志中心、日志抽屉、启动器崩溃检测、日志脱敏与反馈入口'],
   [/^src\/(shared\/brand\.js|renderer\/js\/debug(menu|key)\.js|edition\/public\/renderer\/js\/debugkey\.js|main\/disclaimer\.js)/, ['rc11-ui.js'], '启动器名字、调试菜单'],
   [/^src\/(renderer\/js\/migrateui\.js|main\/core\/(migrate|foreign)\.js|renderer\/js\/setup\.js)/, ['foreign-ui.js', 'rc8-ui.js --quick', 'rc16-ui.js'], '迁移、从其他启动器导入、首次启动向导'],
   [/^src\/renderer\/js\/(base\/ui|pages\/settings|mcmodui|gamesyncui)\.js/, ['rc16-ui.js'], '对话框关上后设置页重画、开关先看真实状态、向导里的 MC 百科'],
@@ -27,8 +27,12 @@ const RULES = [
   [/^(src\/renderer\/js\/(pages\/(accounts|settings|skins)|base\/(core|ui)|skinui|skinview)\.js|src\/main\/core\/(auth\/(accounts|microsoft)|skins)\.js|src\/main\/ipc\/accounts\.js)$/, ['ms-login-ui.js', 'game-real.js ms'], '微软正版登录入口、设备码登录流程、自定义 Client ID 与正版皮肤同步预览；game-real.js ms 在主进程里模拟整条登录链路和皮肤补拉（不进游戏、不联网）'],
   [/^src\/renderer\/js\/(modkit|pages\/repair|pages\/mods)/, ['issue-layout.js'], '问题卡片'],
   [/^src\/main\/(ipc|preload|engine\/(fileops|zip|nbt|net|downloader))/, ['robust-ui.js'], '接口、文件和网络引擎：真实窗口里的坏数据和坏接口'],
+  [/^src\/main\/(core\/(p2p\/|server\/|skinserver\.js|skins\.js|launcher\.js)|ipc\/(p2p|servers|launch)\.js)/, ['p2p-live.js', 'server-real.js', 'modcheck-real.js', 'server-pack.js', 'server-plugins-real.js', 'planner-server-real.js', 'server-perms.js', 'server-legacy-real.js'], '一键联机（两个进程真联网组房间）、服务端（真的下载原版服务端、开服、发命令、停服、崩溃；按协议登录进去、导出后在新文件夹照 start.bat 开服；新建时选的插件从三个站查、下载）'],
+  [/^src\/renderer\/js\/(pages\/multiplayer|serverui|serverwizard|serverplugins|serverperms|pages\/planner\/(choose|install|servertest|test|frame|main)|pages\/download|pages\/versions)\.js/, ['mp-ui.js'], '联机页和服务端页：三种风格、深浅色、1.5 倍、高对比度、各种房间状态、新建服务端向导的每一步'],
+  [/^src\/main\/(core\/planner|ipc\/(planner|versions|serverafter))\.js$/, ['planner-server-real.js'], 'Mod 配置器「只建服务端」、新建游戏配置时一起建服务端能选的类型'],
+  [/^src\/renderer\/js\/recommend\.js$/, ['mp-ui.js', 'rc12-ui.js', 'settings-layout.js'], '「推荐」标签和「没收赞助」的声明：新建服务端向导、Mod 配置器、纯净版+、关于页'],
   // 测试脚本自己改了：跑它自己
-  [/^scripts\/regress\/(scene-new|issue-layout|settings-layout|rc3-ui|rc4-ui|rc6-ui|rc8-ui|rc9-ui|rc11-ui|rc12-ui|rc14-ui|rc15-ui|rc16-ui|foreign-ui|brand-ui|ms-login-ui|ui)\.js$/, null, '改了这个测试脚本'],
+  [/^scripts\/regress\/(scene-new|issue-layout|settings-layout|rc3-ui|rc4-ui|rc6-ui|rc8-ui|rc9-ui|rc11-ui|rc12-ui|rc14-ui|rc15-ui|rc16-ui|foreign-ui|brand-ui|ms-login-ui|ui|p2p-live|server-real|server-legacy-real|mp-ui|crash-ui)\.js$/, null, '改了这个测试脚本'],
   [/^scripts\/regress\/(robust-ui|cdp|sandbox-hook|sandbox-run|pages)\.js$/, ['settings-layout.js', 'issue-layout.js', 'rc8-ui.js --quick'], '测试的公共部分改了，挑几个用到它的跑一遍'],
 ];
 
@@ -50,11 +54,12 @@ const EDITION_SENSITIVE = [
   /^src\/shared\/i18n\/index\.js$/, // 语言列表：公开版没有繁体
   /^src\/shared\/i18n\/tr-en\.js$/,
   /^src\/main\/(main|disclaimer)\.js$/,
-  /^src\/main\/engine\/(edition|envelope|location)\.js$/,
+  /^src\/main\/engine\/(edition|envelope|location|issuelink)\.js$/,
   /^src\/main\/core\/mcmod\.js$/,
   /^src\/main\/ipc\/app\.js$/,
-  /^src\/renderer\/js\/(app|setup|credits|mcmodui|mcmodcn|debugmenu|debugkey|home\/newspanel|home\/changelog|pages\/settings)\.js$/,
-  /^scripts\/(edition|export-public|build-credits)\.js$/,
+  /^src\/renderer\/js\/(app|setup|credits|mcmodui|mcmodcn|debugmenu|debugkey|home\/newspanel|home\/changelog|pages\/settings|pages\/logs)\.js$/,
+  /^scripts\/(edition|export-public|build-credits|pr-policy)\.js$/,
+  /^\.github\//,
   /^scripts\/public-sync\.json$/,
   /^scripts\/regress\//,
   /^package\.json$/,
@@ -106,6 +111,8 @@ const WALK_BY_FILE = [
   [/^src\/renderer\/js\/(setup|resetui|credits|debugmenu|debugkey|migrateui|langui|a11y|uistyle|bgperf|mcmodui)\.js$/, ['settings']],
   [/^src\/renderer\/js\/(modkit|modnames|modsort|resources|sources|cfmanual|tags)\.js$/, ['mods', 'download']],
   [/^src\/renderer\/js\/(logs|tasks|notices)\.js$/, ['logs', 'tasks', 'download']], // 下载页的下载记录也是 tasks.js 画的
+  [/^src\/renderer\/js\/(serverwizard|serverplugins|serverperms)\.js$/, ['servers']],
+  [/^src\/renderer\/js\/recommend\.js$/, ['planner', 'versions', 'settings', 'servers']],
   // 下载页的资源几栏背后的接口、固定数据（rc13）
   [/^(src\/main\/core\/(modrinth|curseforge)\.js|scripts\/regress\/net-fixture\.js)$/, ['download']],
 ];

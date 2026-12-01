@@ -45,6 +45,8 @@
   'nav.expand': '展开侧边栏',
   'nav.versions': '游戏配置',
   'nav.download': '下载中心', // rc3 改的（以前叫「下载」）
+  'nav.multiplayer': '一键联机',
+  'nav.servers': '服务端',
   'nav.mods': 'Mod 管理',
   'nav.planner': 'Mod 配置器',
   'nav.repair': '一键修复',

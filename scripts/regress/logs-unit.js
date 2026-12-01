@@ -111,6 +111,19 @@ app.whenReady().then(async () => {
     const evil = await gamelogs.read('evil').then((r) => r.lines.map((l) => l.text).join('|'), (e) => `ERR ${e.message}`);
     const evilDel = await gamelogs.remove('evil').then(() => 'ok', (e) => `ERR ${e.message}`);
     check('安全', '索引里的文件名指到日志文件夹外面：读不到、删不到', !/do not read/.test(evil) && fs.existsSync(secret), { evil, evilDel });
+
+    // ── 按需日志分析接口（客户端 + 服务端 + 不存在的 id） ──
+    const g4 = game({ startedAt: Date.now() + 30 });
+    await begin(g4);
+    gamelogs.write(g4, '[23:05:46] [Render thread/INFO]: Creating pipeline for dimension minecraft:overworld');
+    gamelogs.write(g4, '[23:05:46] [Render thread/WARN]: Failed to resolve uniform inPaleGarden, reason: Unknown variable: BIOME_PALE_GARDEN');
+    Object.assign(g4, { endedAt: Date.now() + 4000, exitCode: 0 });
+    await gamelogs.finish(g4);
+    const anCli = await bus.call('logs:analyze', g4.logId);
+    const anMissing = await bus.call('logs:analyze', 'nope-id');
+    check('分析', 'logs:analyze 识别客户端 0 退出码日志里的 Iris 光影线索，并拒绝不存在的日志 id',
+      bus.has('logs:analyze') && anCli.ok && anCli.data.warnCount === 1 && anCli.data.hints.some((h) => /Iris|光影/.test(h.title)) && !anMissing.ok,
+      { anCli, anMissing });
     void data;
   } catch (e) {
     check('脚本', '脚本运行出错', false, e.stack || String(e));

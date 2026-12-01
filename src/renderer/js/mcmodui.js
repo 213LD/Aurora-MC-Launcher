@@ -49,7 +49,7 @@
   const detailBlock = () => (zhUi() ? h('div.mcm-box', line()) : null);
 
   A.mcmodUi = {
-    zhUi, CONCEPT: true, TITLE: 'MC 百科中文信息（概念演示）', NOTICE, RISKS: [],
+    searchUrl: () => '', zhUi, CONCEPT: true, TITLE: 'MC 百科中文信息（概念演示）', NOTICE, RISKS: [],
     on: () => false, consented: () => false, enable: async () => false, consentDialog: async () => false, checkConsent() {}, askOnce: none,
     precacheDialog() {}, settingsRows, setupNotice, debugLimits: none, resetLimits: none,
     cachedMap: async () => new Map(), fillZh: async () => {}, setZh: () => {}, searchZh: async () => [], searchOnce: none,

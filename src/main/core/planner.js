@@ -146,7 +146,7 @@ const supports = (p, mc, loader) => {
 
 const itemOf = (p, extra) => ({
   projectId: p.id, slug: p.slug, title: p.title, description: p.description, icon: p.icon, downloads: p.downloads,
-  categories: (p.categories || []).filter((c) => !['fabric', 'forge', 'neoforge', 'quilt'].includes(c)), clientSide: p.clientSide, ...extra,
+  categories: (p.categories || []).filter((c) => !['fabric', 'forge', 'neoforge', 'quilt'].includes(c)), clientSide: p.clientSide, serverSide: p.serverSide, ...extra,
 });
 
 /** 根据版本、加载器与玩法生成推荐清单 */
@@ -235,7 +235,7 @@ async function resolve({ mc, loader, items = [] }) {
       if (!v) { item.status = 'unavailable'; return; }
       const file = v.files.find((f) => f.primary) || v.files[0];
       item.status = file ? 'ok' : 'unavailable';
-      item.version = { id: v.id, number: v.number, type: v.type, published: v.published, file };
+      item.version = { id: v.id, number: v.number, type: v.type, published: v.published, loaders: v.loaders, file };
       for (const d of v.dependencies) {
         let depPid = d.projectId;
         if (!depPid && d.versionId) {
@@ -273,6 +273,47 @@ async function resolve({ mc, loader, items = [] }) {
   // 玩家固定了版本的、编辑配置时已经装好的不动
   const entries = [...out.values()].filter((i) => i.status === 'ok' && i.version && i.version.file)
     .map((i) => ({ key: i.projectId, title: i.title, pinned: !!i.pinnedVersionId || !!i.installed, version: i.version, item: i }));
+  await pool(entries, 8, async (e) => { e.meta = await jarcheck.remoteMeta(e.version.file).catch(() => null); }); // pitfall-ok：远程读不到 jar 元数据就跳过
+  const { ID_ALIAS } = require('./troubleshoot/compat');
+  let depLookups = 0;
+  for (let pass = 0; pass < 2 && depLookups < 20; pass++) {
+    const miss = jarcheck.missingJarDeps(entries, loader, mc);
+    if (!miss.length) break;
+    const addedThisPass = [];
+    for (const m of miss) {
+      if (depLookups >= 20) break;
+      depLookups++;
+      const modId = m.modId;
+      const cands = [...new Set([ID_ALIAS[modId], ID_ALIAS[modId.toLowerCase()], modId, modId.replace(/_/g, '-'), modId.toLowerCase(), modId.toLowerCase().replace(/_/g, '')].filter(Boolean))];
+      let hitProj = null;
+      let hitVer = null;
+      for (const c of cands) {
+        try {
+          const p = await modrinth.project(c);
+          if (p && p.type === 'mod') {
+            const v = modrinth.bestVersion(await modrinth.projectVersions(p.id, { loader, gameVersion: mc }));
+            if (v && (v.files.find((f) => f.primary) || v.files[0])) { hitProj = p; hitVer = v; break; }
+          }
+        } catch { /* pitfall-ok：找不到该别名再试下一个 */ }
+      }
+      if (!hitProj || !hitVer || out.has(hitProj.id)) continue;
+      const file = hitVer.files.find((f) => f.primary) || hitVer.files[0];
+      const depItem = {
+        ...itemOf(hitProj, { style: 'deps', source: 'dependency' }),
+        selected: true,
+        dependency: true,
+        requiredBy: m.requiredBy,
+        status: 'ok',
+        version: { id: hitVer.id, number: hitVer.number, type: hitVer.type, published: hitVer.published, loaders: hitVer.loaders, file },
+      };
+      out.set(hitProj.id, depItem);
+      const depEntry = { key: depItem.projectId, title: depItem.title, pinned: false, version: depItem.version, item: depItem };
+      entries.push(depEntry);
+      addedThisPass.push(depEntry);
+    }
+    if (!addedThisPass.length) break;
+    await pool(addedThisPass, 6, async (e) => { e.meta = await jarcheck.remoteMeta(e.version.file).catch(() => null); }); // pitfall-ok：远程读不到 jar 元数据就跳过
+  }
   const jar = entries.length ? await jarcheck.solve(entries, { loader, mc }).catch(() => null) : null;
   if (jar) {
     for (const c of jar.changes) {
@@ -395,7 +436,7 @@ async function installInto({ plan, resolved, target }, task, created) {
     if (await exists(it.localPath)) { await fsp.copyFile(it.localPath, path.join(dir, path.basename(it.localPath))); copied++; }
   }
   const entries = {};
-  for (const i of ok) entries[fileNameOnly(i.version.file.filename, 'mod.jar')] = { projectId: i.projectId, versionId: i.version.id, versionNumber: i.version.number, slug: i.slug, title: i.title, icon: i.icon, source: 'modrinth' };
+  for (const i of ok) entries[fileNameOnly(i.version.file.filename, 'mod.jar')] = { projectId: i.projectId, versionId: i.version.id, versionNumber: i.version.number, loaders: i.version.loaders, slug: i.slug, title: i.title, icon: i.icon, source: 'modrinth' };
   await profiles.setModInfo(versionId, entries);
 
   const { autoDeps, unresolved } = await fillMissingDeps(versionId, task);
@@ -519,7 +560,7 @@ async function applyEdit({ versionId, plan, resolved, removeMode = 'disable' }, 
   task.update({ detail: `下载 ${added.length} 个新增的 Mod`, progress: -1 });
   await downloadAll(added.map((i) => ({ urls: [i.version.file.url], path: path.join(dir, i.version.file.filename), sha1: i.version.file.sha1, size: i.version.file.size })), { task, label: '下载 Mod' });
   const entries = {};
-  for (const i of added) entries[i.version.file.filename] = { projectId: i.projectId, versionId: i.version.id, versionNumber: i.version.number, slug: i.slug, title: i.title, icon: i.icon, source: 'modrinth' };
+  for (const i of added) entries[i.version.file.filename] = { projectId: i.projectId, versionId: i.version.id, versionNumber: i.version.number, loaders: i.version.loaders, slug: i.slug, title: i.title, icon: i.icon, source: 'modrinth' };
   if (Object.keys(entries).length) await profiles.setModInfo(versionId, entries);
 
   const removed = [];
