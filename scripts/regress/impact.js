@@ -11,6 +11,8 @@ const { spawnSync } = require('child_process');
 
 // [匹配改动文件的正则, 要加跑的脚本（可以带参数）, 为什么]
 const RULES = [
+  [/^src\/renderer\/(css\/|js\/base\/ui\.js|js\/serverui\.js|js\/serverperms\.js|js\/pages\/(settings|java|home|multiplayer)\.js)/, ['fit-ui.js --quick'], '排版跟着窗口大小：字不被挤没、截掉的字能看全文、同一行控件一样高'],
+  [/^(src\/main\/(main\.js|engine\/(winstate|jsonstore|shutdown)\.js)|src\/main\/ipc\/app\.js)/, ['winstate-ui.js'], '窗口记住上次的大小、位置和最大化'],
   [/^src\/renderer\/css\//, ['settings-layout.js', 'issue-layout.js', 'rc8-ui.js --quick', 'rc3-ui.js --quick', 'rc4-ui.js --quick'], '样式表是所有页面共用的，改一条规则别的页面可能跟着变'],
   [/^src\/renderer\/js\/base\//, ['settings-layout.js', 'issue-layout.js', 'rc3-ui.js --quick', 'rc8-ui.js --quick', 'ui.js'], '界面底层（组件、翻译）每个页面都在用'],
   [/^src\/renderer\/js\/(scene\/|home\/|pages\/home\.js|gamesound\.js|bgperf\.js)/, ['scene-new.js', 'rc3-ui.js --quick', 'rc4-ui.js --quick', 'rc6-ui.js', 'rc9-ui.js', 'rc14-ui.js', 'rc15-ui.js'], '主页和像素场景'],
@@ -32,7 +34,7 @@ const RULES = [
   [/^src\/main\/(core\/planner|ipc\/(planner|versions|serverafter))\.js$/, ['planner-server-real.js'], 'Mod 配置器「只建服务端」、新建游戏配置时一起建服务端能选的类型'],
   [/^src\/renderer\/js\/recommend\.js$/, ['mp-ui.js', 'rc12-ui.js', 'settings-layout.js'], '「推荐」标签和「没收赞助」的声明：新建服务端向导、Mod 配置器、纯净版+、关于页'],
   // 测试脚本自己改了：跑它自己
-  [/^scripts\/regress\/(scene-new|issue-layout|settings-layout|rc3-ui|rc4-ui|rc6-ui|rc8-ui|rc9-ui|rc11-ui|rc12-ui|rc14-ui|rc15-ui|rc16-ui|foreign-ui|brand-ui|ms-login-ui|ui|p2p-live|server-real|server-legacy-real|mp-ui|crash-ui)\.js$/, null, '改了这个测试脚本'],
+  [/^scripts\/regress\/(scene-new|issue-layout|settings-layout|rc3-ui|rc4-ui|rc6-ui|rc8-ui|rc9-ui|rc11-ui|rc12-ui|rc14-ui|rc15-ui|rc16-ui|foreign-ui|brand-ui|ms-login-ui|winstate-ui|fit-ui|ui|p2p-live|server-real|server-legacy-real|mp-ui|crash-ui)\.js$/, null, '改了这个测试脚本'],
   [/^scripts\/regress\/(robust-ui|cdp|sandbox-hook|sandbox-run|pages)\.js$/, ['settings-layout.js', 'issue-layout.js', 'rc8-ui.js --quick'], '测试的公共部分改了，挑几个用到它的跑一遍'],
 ];
 

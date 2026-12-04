@@ -92,7 +92,7 @@
           h('div.j-major', h('span', j.major)),
           h('div', { style: { flex: 1, minWidth: 0 } },
             h('div.j-title', `Java ${j.major}`),
-            h('div.j-sub.ellipsis', `${j.version} · ${j.vendor}`)),
+            h('div.j-sub', `${j.version} · ${j.vendor}`)),
           h('div.row.gap-s', h('span.badge', j.arch), h('span', { class: `badge ${j.isJdk ? 'info' : ''}` }, j.isJdk ? 'JDK' : 'JRE'))),
         h('div.j-path.selectable', j.home),
         h('div.j-actions',

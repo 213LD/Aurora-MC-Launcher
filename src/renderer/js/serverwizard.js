@@ -75,7 +75,8 @@
     const p = plan || { auto: 2048, cap: 8192, total: 16384, low: false };
     const auto = value === 'auto';
     const mb = auto ? p.auto : Math.min(Number(value) || 2048, p.cap);
-    const label = h('span.srv-mem-val', `${A.fmtMem(mb)}${auto ? '（自动）' : ''}`);
+    // 「（自动）」单独一段：和数字拼成一句，翻译查不到（英文界面会露出中文）
+    const label = h('span.srv-mem-val', A.fmtMem(mb), auto ? h('span', '（自动）') : null);
     const slider = A.range({ min: 1024, max: Math.max(1024, p.cap), step: 256, value: mb, disabled: auto, onInput: (x) => { label.textContent = A.fmtMem(x); }, onChange: (x) => onChange(x) });
     slider.setAttribute('aria-label', '最大内存');
     return h('div.p2p-field.srv-mem',
@@ -270,7 +271,7 @@
       if (S.check.error) return h('div.faint.p2p-small', `没能检查 Mod：${S.check.error}`);
       const c = S.check;
       const inc = c.mods.filter((x) => x.include).length;
-      return h('div.srv-modline', icon('puzzle', 14), h('span', `Mod：放进服务端 ${inc} 个，不放 ${c.mods.length - inc} 个${c.counts.unknown ? `（${c.counts.unknown} 个判断不了，默认放）` : ''}${c.online ? '' : '（没连上 Modrinth，只按 Mod 自己写的判断）'}`),
+      return h('div.srv-modline', icon('puzzle', 14), h('span', `Mod：放进服务端 ${inc} 个，不放 ${c.mods.length - inc} 个`), c.counts.unknown ? h('span', `（${c.counts.unknown} 个判断不了，默认放）`) : null, c.online ? null : h('span', '（没连上 Modrinth，只按 Mod 自己写的判断）'),
         h('button.btn.sm', { onclick: async () => { const r = await A.serverUi.modCheckModal(c, `「${A.nm(S.profile)}」的 Mod`); if (r) { S.check = r; drawProfile(); refreshMem(); } } }, '查看和调整'));
     };
     const modPluginLine = () => {

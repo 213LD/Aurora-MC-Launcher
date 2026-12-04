@@ -570,18 +570,34 @@
     return el;
   }
 
+  /** 指着的地方（往外找三层）有没有被「…」截掉的字；自己带了系统提示（title）的不管，输入框里的字能自己滚 */
+  function truncatedAt(el) {
+    for (let p = el, i = 0; p && p.nodeType === 1 && i < 4; p = p.parentElement, i++) {
+      if (/^(INPUT|TEXTAREA|SELECT|BODY|HTML)$/.test(p.tagName) || p.hasAttribute('title')) return null;
+      const cs = getComputedStyle(p);
+      const clamp = cs.webkitLineClamp && cs.webkitLineClamp !== 'none';
+      if ((cs.textOverflow === 'ellipsis' && p.scrollWidth > p.clientWidth + 1) || (clamp && p.scrollHeight > p.clientHeight + 2)) {
+        return p.innerText.trim() ? p : null;
+      }
+    }
+    return null;
+  }
+
   // ── Tooltip（data-tip 属性）──
   let tipEl = null;
   let tipTimer = null;
   document.addEventListener('mouseover', (e) => {
     // 简洁模式、离线模式下变灰的入口，提示要说为什么（它们在 tipBlocks 里登记）
     const block = e.target.closest ? A.hooks.tipBlocks.map((b) => { const el = b.on() && e.target.closest(b.selector); return el ? { el, tip: b.tip } : null; }).find(Boolean) : null;
-    const t = block ? block.el : (e.target.closest && e.target.closest('[data-tip]'));
+    const tipped = block ? block.el : (e.target.closest && e.target.closest('[data-tip]'));
+    // 字太长被「…」截掉、又没写提示的：指上去显示全文（配置名、Java 版本、下拉框里选中的那一项……）
+    const cut = !tipped && !block ? truncatedAt(e.target) : null;
+    const t = tipped || cut;
     clearTimeout(tipTimer);
     if (tipEl) { tipEl.remove(); tipEl = null; }
-    if (!t || (!block && !t.dataset.tip)) return;
+    if (!t || (!block && !cut && !t.dataset.tip)) return;
     tipTimer = setTimeout(() => {
-      tipEl = h('div.tooltip', block ? block.tip : A.nm(t.dataset.tip)); // data-tip 已经翻好了，里面可能有名字，不再过一次翻译器
+      tipEl = cut ? h('div.tooltip', { 'data-no-tr': '' }, cut.innerText.trim()) : h('div.tooltip', block ? block.tip : A.nm(t.dataset.tip)); // data-tip 已经翻好了，里面可能有名字，不再过一次翻译器
       document.body.appendChild(tipEl);
       const r = t.getBoundingClientRect();
       const tr = tipEl.getBoundingClientRect();

@@ -289,12 +289,12 @@
         A.select({ width: 140, value: b.modRevDays, options: [{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '不按天数删' }], onChange: (v) => setB({ modRevDays: Number(v) }).then(pruneAll) })),
       row('单配置旧版 Mod 上限', revUsageText, h('div.row.gap-s',
         A.select({ width: 120, value: b.modRevMaxGB, options: [0.5, 1, 2, 5].map((n) => ({ value: n, label: `${n} GB` })), onChange: (v) => setB({ modRevMaxGB: Number(v) }).then(pruneAll) }),
-        h('button.btn.sm', { onclick: cleanRevs }, icon('trash', 14), '清空旧版'))),
+        h('button.btn', { onclick: cleanRevs }, icon('trash', 14), '清空旧版'))),
       row('服务端自动备份保留份数', '同步 Mod、恢复前自动保留的服务端备份，每个服务端最多留最近几份（手动备份永不自动删）',
         A.select({ width: 140, value: sb.keepAuto, options: [1, 3, 5, 10, 20].map((n) => ({ value: n, label: `最近 ${n} 份` })), onChange: (v) => setSB({ keepAuto: Number(v) }).then(pruneAll) })),
       row('单服务端自动备份上限', srvUsageText, h('div.row.gap-s',
         A.select({ width: 120, value: sb.maxPerServerGB, options: [2, 5, 10, 20, 50].map((n) => ({ value: n, label: `${n} GB` })), onChange: (v) => setSB({ maxPerServerGB: Number(v) }).then(pruneAll) }),
-        h('button.btn.sm', { onclick: cleanSrv }, icon('trash', 14), '清理服务端自动备份'))),
+        h('button.btn', { onclick: cleanSrv }, icon('trash', 14), '清理服务端自动备份'))),
       row('备份总占用磁盘上限', allUsageText,
         A.select({ width: 140, value: b.maxAllGB, options: [10, 20, 40, 80, 150].map((n) => ({ value: n, label: `${n} GB` })), onChange: (v) => setB({ maxAllGB: Number(v) }).then(pruneAll) })),
     ];
@@ -483,7 +483,7 @@
     const G = {};
     G.game = group('游戏', 'gamepad',
         Object.assign(row('游戏目录', '.minecraft 文件夹的位置，版本、资源与依赖库都保存在这里', h('div.input-group', gameDirInput,
-          h('button.btn.sm', { onclick: async () => { const p = await api('dialog:folder', '选择游戏目录', c.gameDir); if (p) { await set({ gameDir: p }); await A.refreshInstalled(); render(); } } }, '更改'),
+          h('button.btn', { onclick: async () => { const p = await api('dialog:folder', '选择游戏目录', c.gameDir); if (p) { await set({ gameDir: p }); await A.refreshInstalled(); render(); } } }, '更改'),
           h('button.btn.sm.icon.ghost', { 'data-tip': '打开', onclick: () => api('shell:open', c.gameDir).catch((e) => A.errorToast('无法打开', e)) }, icon('folder', 16)))), { id: 'set-gameDir' }),
         row(A.t('setup.defaultIso'), A.t('setup.defaultIsoDesc'), A.seg([
           { value: 'isolated', label: A.t('setup.isolated'), icon: 'shield' }, { value: 'shared', label: A.t('setup.shared'), icon: 'link' },

@@ -254,7 +254,7 @@ a:hover { text-decoration: underline; }
 
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 6px 0 22px; flex-wrap: wrap; }
 .page-head h1 { font-family: var(--font-display); font-size: 27px; font-weight: 700; margin: 0; letter-spacing: .2px; }
-.page-head p { margin: 4px 0 0; color: var(--text-2); font-size: 13.5px; }
+.page-head p { margin: 4px 0 0; color: var(--text-2); font-size: 13.5px; max-width: 860px; } /* 大窗口下一行别拉到一千多像素，读着累 */
 .page-head .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .section-title { font-size: 15px; font-weight: 650; margin: 28px 0 12px; display: flex; align-items: center; gap: 10px; }
@@ -708,7 +708,7 @@ a:hover { text-decoration: underline; }
 }
 .home-content { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 70px 36px 28px; }
 .home-top { display: flex; justify-content: space-between; gap: 24px; flex: 1; min-height: 0; }
-.greet { max-width: 560px; animation: rise .6s var(--ease) both; }
+.greet { max-width: 560px; align-self: flex-start; animation: rise .6s var(--ease) both; } /* 不跟着这一行拉高：高对比度下它有底色，拉高了是一大块空的黑框 */
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 .greet h1 {
   margin: 0; font-family: var(--font-display); font-size: 38px; font-weight: 750; letter-spacing: .3px; line-height: 1.15;
@@ -1022,7 +1022,7 @@ html.hc .set-cat.active { outline: 2px solid var(--accent); outline-offset: -2px
 }
 .java-card .j-major span { background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .java-card .j-title { font-weight: 700; font-size: 15px; }
-.java-card .j-sub { font-size: 12px; color: var(--text-2); }
+.java-card .j-sub { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
 .java-card .j-path { font-family: var(--mono); font-size: 11.5px; color: var(--text-3); background: var(--surface); padding: 7px 10px; border-radius: 8px; word-break: break-all; }
 .java-card.default { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
 .java-card .j-actions { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -2045,6 +2045,11 @@ html.hc .stat-pill { background: var(--bg) !important; border-color: var(--borde
 html.hc .stat-pill.java-missing { border: 2px solid var(--danger) !important; }
 html.hc .titlebar.tb-solid { background: var(--bg) !important; border-bottom-color: var(--border-2) !important; }
 /* 主页的问候语压在场景上：高对比度下去掉了文字阴影，浅色时顶上的渐变又是白的，白字就看不见了。垫一块实色底板，字用正文颜色 */
+/* 高对比度下没边框的小图标按钮也带了框：和旁边的输入框一样高，不然一高一矮 */
+html.hc:root .input-group > .btn.sm { height: 38px; }
+html.hc:root .input-group > .btn.sm.icon { width: 38px; }
+html.hc:root[data-style="compact"] .input-group > .btn.sm { height: 30px; }
+html.hc:root[data-style="compact"] .input-group > .btn.sm.icon { width: 30px; }
 html.hc:root .greet { background: var(--bg); border: 2px solid var(--border-2); border-radius: 10px; padding: 12px 16px; }
 html.hc:root .greet h1, html.hc:root .greet p, html.hc:root .tip-hot { color: var(--text); }
 html.hc:root .greet h1 span { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--text); filter: none; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
@@ -2158,7 +2163,7 @@ html.large-text .brand-sub { letter-spacing: .2px; }
 .p2p-actions { gap: 10px; margin-top: auto; }
 .p2p-about { margin-top: 4px; }
 .p2p-about .row { align-items: flex-start; gap: 10px; }
-.p2p-about-text { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
+.p2p-about-text { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-2); line-height: 1.6; max-width: 860px; }
 .p2p-error { --lv: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); margin-bottom: 16px; }
 .p2p-error > .row { align-items: flex-start; gap: 10px; }
 .p2p-error > .row > svg { color: var(--danger); margin-top: 2px; }
@@ -2293,6 +2298,7 @@ html.large-text .brand-sub { letter-spacing: .2px; }
 .srv-console { height: clamp(240px, calc(100vh - 500px), 1600px); overflow: auto; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r); padding: 8px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.55; color: var(--text-2); user-select: text; cursor: text; }
 .srv-console:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
 .srv-console-head { flex-wrap: wrap; }
+.srv-console-head .srv-card-titles { flex: 1 0 auto; } /* 标题不让位：工具按钮放不下就换到下一行，不把「服务端输出」挤成一个字 */
 .srv-console-head .srv-card-tools { flex-wrap: wrap; }
 .srv-con-search { width: 150px; min-width: 110px; }
 .srv-console-empty { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; color: var(--text-3); font-size: 13px; pointer-events: none; }

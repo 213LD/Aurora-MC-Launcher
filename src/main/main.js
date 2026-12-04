@@ -6,6 +6,7 @@ require('./engine/location').init();
 const config = require('./engine/config');
 const ipc = require('./ipc');
 const appcrash = require('./core/appcrash');
+const winstate = require('./engine/winstate');
 // 程序图标：装着极光和一棵橡树的玻璃方块，各个大小分别画好打包在一个 ico 里（scripts/brand-icons.js）。窗口、任务栏、托盘都用它
 const ICON = path.join(__dirname, 'brand', 'icon.ico');
 const { isAppPage } = require('./engine/apppage');
@@ -42,11 +43,24 @@ try {
 } catch { /* 读不到设置就照常启动 */ }
 appcrash.install({ send: ipc.send });
 
+/** 上次的窗口位置和大小，对照现在的屏幕夹一遍（拔了副屏、换了分辨率也不会落到看不见的地方） */
+function restoredBounds() {
+  const z = Math.min(2, Math.max(1, Number((config.get().a11y || {}).zoom) || 1));
+  const prim = screen.getPrimaryDisplay();
+  const areas = [prim, ...screen.getAllDisplays().filter((d) => d.id !== prim.id)].map((d) => d.workArea);
+  return winstate.fit(winstate.load(), areas, {
+    min: { width: Math.round(1000 * z), height: Math.round(660 * z) },
+    def: { width: 1200, height: 760 },
+  });
+}
+
 function createWindow() {
   const icon = nativeImage.createFromPath(ICON);
+  const place = restoredBounds();
   win = new BrowserWindow({
     width: 1200,
     height: 760,
+    ...place.bounds,
     minWidth: 1000,
     minHeight: 660,
     frame: false,
@@ -71,7 +85,9 @@ function createWindow() {
   // 截图脚本会往页面里执行环境变量给的代码：只在开发时（没打包）用，打包好的版本设了环境变量也不理
   if (process.env.AURORA_SHOT_DIR && !app.isPackaged) require('./devshot').attach(win);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'), { query: { lang: i18n.getLang() } });
-  win.once('ready-to-show', () => win.show());
+  winstate.track(win);
+  // 隐藏着的窗口调 maximize 会马上显示出来，所以等页面准备好了再一起做
+  win.once('ready-to-show', () => { if (place.maximized) win.maximize(); win.show(); });
   win.webContents.on('did-finish-load', applyZoom);
 
   win.on('maximize', () => ipc.send('win:maximized', true));

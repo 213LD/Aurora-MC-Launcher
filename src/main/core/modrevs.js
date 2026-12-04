@@ -40,10 +40,37 @@ function limits() {
   return { keep, days, maxBytes };
 }
 
-async function readIndex(id) {
-  const data = await store.read(indexFile(id), { entries: [] }, INDEX_OPTS).catch(() => ({ entries: [] })); // pitfall-ok：没有或读坏索引时从空列表开始，不影响主流程
-  return Array.isArray(data && data.entries) ? data.entries : [];
+/**
+ * 读索引。ok=false：索引不存在、坏了没救回来或被占用读不了——这时索引是空的不代表没有旧版，
+ * 不能拿它去判断哪些 jar 是「没登记的孤儿」，否则会把玩家留着回滚的旧版全删了
+ */
+async function loadIndex(id) {
+  try {
+    const r = await store.load(indexFile(id), INDEX_OPTS);
+    const ok = r.status === 'ok' || r.status === 'recovered';
+    return { ok, entries: ok && Array.isArray(r.data && r.data.entries) ? r.data.entries : [] };
+  } catch {
+    return { ok: false, entries: [] };
+  }
 }
+
+async function readIndex(id) {
+  return (await loadIndex(id)).entries;
+}
+
+/** 回滚槽里每个 jar 最近一次落盘的时间（复制出来的文件修改时间是旧的，所以取创建、修改、变更里最晚的） */
+async function jarStamps(dir) {
+  const out = [];
+  for (const f of await fsp.readdir(dir).catch(() => [])) { // pitfall-ok：目录读不了当作没有 jar
+    if (!/\.jar(\.aurora-tmp)?$/i.test(f)) continue;
+    const st = await fsp.stat(path.join(dir, f)).catch(() => null); // pitfall-ok：刚被删掉的文件跳过
+    if (st && st.isFile()) out.push({ name: f, at: Math.max(st.birthtimeMs || 0, st.mtimeMs || 0, st.ctimeMs || 0) });
+  }
+  return out;
+}
+
+/** 刚落盘不到这么久的 jar 不当孤儿：另一个保存可能已经复制完 jar、还没来得及写进索引 */
+const ORPHAN_GRACE_MS = 10 * 60 * 1000;
 
 /** 从记录与磁盘同步清理失效索引条目，并返回仍存在的文件列表（新到旧） */
 async function validEntries(id) {
@@ -174,14 +201,28 @@ async function pruneProfile(profileId, opts = {}) {
     } else kept.push(e);
   }
   const keptClean = kept.map(({ path: _p, ...rest }) => rest);
-  if (removed.length || keptClean.length !== (await readIndex(profileId)).length) {
-    await store.write(indexFile(profileId), { entries: keptClean }, INDEX_OPTS).catch((e) => console.warn('[modrevs] 更新索引失败', e.message));
+  const seen = await loadIndex(profileId);
+  if (seen.ok && (removed.length || keptClean.length !== seen.entries.length)) {
+    // 读改写：只去掉这次删了的和文件已经不在的；修剪途中别处新存进来的旧版照留
+    const gone = new Set(removed);
+    const onDisk = (e) => {
+      try { return fs.statSync(safeJoin(dir, e.storedFile, 'Mod 历史版本')).isFile(); } catch { return false; }
+    };
+    await store.update(indexFile(profileId), (cur) => {
+      const arr = Array.isArray(cur && cur.entries) ? cur.entries : [];
+      return { entries: arr.filter((e) => e && e.storedFile && !gone.has(e.id) && onDisk(e)) };
+    }, INDEX_OPTS).catch((e) => console.warn('[modrevs] 更新索引失败', e.message));
   }
-  // 孤儿文件（索引里没有的 jar）一并清掉
-  const validStored = new Set(keptClean.map((e) => e.storedFile));
-  for (const f of await fsp.readdir(dir).catch(() => [])) { // pitfall-ok：读取自管回滚槽目录失败时跳过孤儿清扫
-    if (!/\.jar(\.aurora-tmp)?$/i.test(f)) continue;
-    if (!validStored.has(f)) await fsp.rm(path.join(dir, f), { force: true }).catch(() => {}); // pitfall-ok：清掉未登记的临时文件
+  // 没登记的文件：半截的临时文件过一会儿就清；没登记的 jar 只在索引确实读到了、而且放得比保留天数还久时才清
+  const idx = await loadIndex(profileId);
+  const validStored = new Set(idx.entries.map((e) => e && e.storedFile));
+  const jarMaxAge = (lim.days > 0 ? lim.days : 30) * DAY_MS;
+  for (const f of await jarStamps(dir)) {
+    if (validStored.has(f.name)) continue;
+    const age = Date.now() - f.at;
+    const isTmp = /\.aurora-tmp$/i.test(f.name);
+    if (isTmp ? age < ORPHAN_GRACE_MS : (!idx.ok || age < jarMaxAge)) continue;
+    await fsp.rm(path.join(dir, f.name), { force: true }).catch(() => {}); // pitfall-ok：清掉自管回滚槽里没登记的旧 jar 和临时文件
   }
   return { removed, kept: keptClean.length };
 }
@@ -301,7 +342,9 @@ async function clean({ profile = null } = {}) {
 async function pruneAll() {
   const bRoot = backupRoot();
   const dirs = await fsp.readdir(bRoot, { withFileTypes: true }).catch(() => []); // pitfall-ok：无备份根目录时跳过
-  const installed = new Set((await require('./versions').listInstalled().catch(() => [])).map((v) => safeId(v.id))); // pitfall-ok：枚举配置失败时不视为孤儿
+  // 列不出装了哪些配置时，一个都不当成「已删的配置」
+  const list = await require('./versions').listInstalled().catch(() => null); // pitfall-ok：列不出来就跳过「已删配置」的清理
+  const installed = list ? new Set(list.map((v) => safeId(v.id))) : null;
   const lim = limits();
   const now = Date.now();
   let removed = 0;
@@ -309,9 +352,12 @@ async function pruneAll() {
     if (!d.isDirectory()) continue;
     const dir = revDirOf(d.name);
     if (!(await exists(dir))) continue;
-    if (!installed.has(d.name) && lim.days > 0) {
+    if (installed && !installed.has(d.name) && lim.days > 0) {
+      const { ok } = await loadIndex(d.name);
       const entries = await validEntries(d.name);
-      if (!entries.length || entries.every((e) => (now - (e.createdAt || 0)) > lim.days * DAY_MS)) {
+      // 索引读不到时按 jar 自己的落盘时间算，不能因为「索引里没有」就当它们都过期了
+      const stamps = ok ? entries.map((e) => e.createdAt || 0) : (await jarStamps(dir)).map((f) => f.at);
+      if (stamps.every((t) => (now - t) > lim.days * DAY_MS)) {
         removed += entries.length;
         await rmrf(dir).catch((e) => console.warn('[modrevs] 清理已删配置回滚槽失败', e.message)); // pitfall-ok：清已删配置且超天数的自管 mod-revisions 备份槽
         continue;

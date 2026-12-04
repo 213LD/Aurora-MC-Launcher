@@ -1429,7 +1429,7 @@
       admin.error ? emptyNote('alert', `没读出来：${admin.error}`) : null,
       d ? [
         h('div.srv-admin-add',
-          h('input.input', { value: adminAdd.name, 'data-fk': 'admin-add', placeholder: '玩家名或 IP', oninput: (e) => { adminAdd.name = e.target.value.trim(); }, 'aria-label': '要操作的玩家名或 IP', spellcheck: 'false' }),
+          h('input.input.sm', { value: adminAdd.name, 'data-fk': 'admin-add', placeholder: '玩家名或 IP', oninput: (e) => { adminAdd.name = e.target.value.trim(); }, 'aria-label': '要操作的玩家名或 IP', spellcheck: 'false' }),
           A.select({ options: [{ value: 'op', label: '设为管理员' }, { value: 'ban', label: '封禁玩家' }, { value: 'banIp', label: '封禁 IP' }], value: adminAdd.act, onChange: (v) => { adminAdd.act = v; }, small: true }),
           h('button.btn.sm.primary', { disabled: busy, onclick: () => { if (!adminAdd.name) { A.toast({ level: 'warn', text: '先填玩家名或 IP' }); return; } adminDo(adminAdd.act, adminAdd.name); } }, '执行')),
         section('管理员', d.ops.map((o) => item(o.name, `权限等级 ${o.level}`, '取消', () => adminDo('deop', o.name))), '还没有管理员'),
@@ -1484,7 +1484,7 @@
         await refresh();
       } catch (e) { A.errorToast('保存失败', e); }
     };
-    const btn = h('button.btn.primary', { disabled: !draftDirty(), onclick: save }, icon('save', 16), '保存设置');
+    const btn = h('button.btn.sm.primary', { disabled: !draftDirty(), onclick: save }, icon('save', 14), '保存设置');
     const clean = h('span', { hidden: draftDirty() }, on ? '服务端开着：改了要重开才生效' : '改好后点「保存设置」');
     const dirtyEl = h('span.srv-save-dirty', { hidden: !draftDirty() }, '有改动还没保存');
     const discard = h('button.btn.sm', { disabled: !draftDirty(), onclick: () => { draft = { id: current, props: {}, meta: {} }; draw(); } }, '放弃改动');

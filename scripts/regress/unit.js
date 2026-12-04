@@ -521,6 +521,70 @@ app.whenReady().then(async () => {
       && !require('fs').existsSync(curFile)
       && afterRbList.some((r) => r.fileName === 'mod-5.0.jar'),
       { keptCount: afterCountPrune.length, aged: agedKept.length, rb, afterRb: afterRbList.map((r) => r.fileName) });
+
+    // 索引读坏了：不能把回滚槽里的旧版当成「没登记的孤儿」删掉
+    const revDir = modrevs.revDirOf('RevBad');
+    const jarsIn = async () => (await fsp.readdir(revDir).catch(() => [])).filter((f) => /\.jar$/i.test(f)).sort();
+    const b1 = await makeJar(path.join(dir, 'bad-1.0.jar'), 'P'.repeat(80));
+    const b2 = await makeJar(path.join(dir, 'bad-2.0.jar'), 'Q'.repeat(80));
+    await modrevs.saveRevision('RevBad', { filePath: b1, modKey: 'mr:bad1', name: 'Bad1', version: '1.0', createdAt: now - 3 * 86400000 }, { prune: false });
+    await modrevs.saveRevision('RevBad', { filePath: b2, modKey: 'mr:bad2', name: 'Bad2', version: '1.0', createdAt: now - 2 * 86400000 }, { prune: false });
+    const before = await jarsIn();
+    const idxFile = path.join(revDir, 'index.json');
+    // 坏了、有上一份备份：救回来的索引少了最新那条，那个 jar 也要留着
+    await fsp.writeFile(idxFile, '{ broken');
+    await modrevs.pruneProfile('RevBad', { keep: 3, days: 30, maxBytes: 1024 * 1024, now });
+    const afterStale = await jarsIn();
+    // 坏了、没有备份：索引等于没了，一个 jar 都不能删
+    await fsp.writeFile(idxFile, '{ broken');
+    for (const f of await fsp.readdir(revDir)) if (/\.bak$/i.test(f)) await fsp.rm(path.join(revDir, f), { force: true });
+    await modrevs.pruneProfile('RevBad', { keep: 3, days: 30, maxBytes: 1024 * 1024, now });
+    const afterLost = await jarsIn();
+    check('Mod 旧版索引读坏','索引坏了（救回旧的一份 / 救不回来）修剪时都不删回滚槽里的旧版 jar',
+      before.length === 2 && afterStale.join() === before.join() && afterLost.join() === before.join(),
+      { before, afterStale, afterLost });
+  }
+
+  // 窗口记住上次的大小和位置；换了屏幕不能落到看不见的地方
+  {
+    const winstate = core('winstate');
+    const P = { x: 0, y: 0, width: 1920, height: 1040 };
+    const S = { x: 1920, y: 0, width: 1280, height: 984 };
+    const lim = { min: { width: 1000, height: 660 }, def: { width: 1200, height: 760 } };
+    const fit = (saved, areas = [P, S]) => winstate.fit(saved, areas, lim);
+    const same = fit({ x: 200, y: 100, width: 1300, height: 800, maximized: false });
+    const second = fit({ x: 2000, y: 50, width: 1100, height: 700 });
+    const gone = fit({ x: 2000, y: 50, width: 1100, height: 700 }, [P]); // 副屏拔掉了
+    const halfOff = fit({ x: 1500, y: -200, width: 1200, height: 800 }, [P]); // 一大半在屏幕外、顶栏在上面看不见
+    const tooBig = fit({ x: 0, y: 0, width: 3000, height: 2000 }, [P]);
+    const tiny = fit({ x: 10, y: 10, width: 300, height: 200 });
+    const none = fit(null);
+    const junk = fit({ x: 'a', y: null, width: -5, height: 'big', maximized: 'yes' });
+    const maxed = fit({ x: 100, y: 100, width: 1200, height: 760, maximized: true });
+    const inside = (b, a) => b.x >= a.x && b.y >= a.y && b.x + b.width <= a.x + a.width && b.y + b.height <= a.y + a.height;
+    check('窗口位置（换屏幕）', '同一块屏幕原样放回；副屏还在放回副屏；副屏拔了挪回主屏中间；跑出屏幕的收回来；太大的缩到工作区；太小的放大到最小尺寸；没有记录或记录坏了用默认',
+      same.bounds.x === 200 && same.bounds.y === 100 && same.bounds.width === 1300 && same.bounds.height === 800 && !same.maximized
+      && second.bounds.x === 2000 && inside(second.bounds, S)
+      && inside(gone.bounds, P) && gone.bounds.width === 1100 && gone.bounds.x === Math.round((1920 - 1100) / 2)
+      && inside(halfOff.bounds, P) && halfOff.bounds.y === 0
+      && tooBig.bounds.width === 1920 && tooBig.bounds.height === 1040 && inside(tooBig.bounds, P)
+      && tiny.bounds.width === 1000 && tiny.bounds.height === 660
+      && none.bounds.width === 1200 && none.bounds.height === 760 && none.bounds.x === undefined
+      && junk.bounds.width === 1200 && junk.bounds.x === undefined && junk.maximized === false
+      && maxed.maximized === true && maxed.bounds.width === 1200,
+      { same, second, gone, halfOff, tooBig, tiny, none, junk, maxed });
+
+    // 真窗口：改了大小位置、最大化，写下来再读回来
+    const { BrowserWindow } = require('electron');
+    const w = new BrowserWindow({ show: false, width: 1200, height: 760, x: 50, y: 40 });
+    const tr = winstate.track(w);
+    w.setBounds({ x: 120, y: 90, width: 1111, height: 777 });
+    await tr.save();
+    const back = winstate.load();
+    w.destroy();
+    check('窗口位置（存和读）', '改过的大小和位置写进 window-state.json，下次读回来一样',
+      back && back.x === 120 && back.y === 90 && back.width === 1111 && back.height === 777 && back.maximized === false,
+      { back });
   }
   finish();
 });
